@@ -1,0 +1,90 @@
+# production-llm の llama.cpp RPC 障害対応
+
+## 構成
+
+LiteLLM の `production-llm` は `kigawa-net-llm` の `vllm-openai-service`（HTTP 80 → 8000）を経由して `llama-server` を呼び出す。llama-server は worker5 の GPU 2 枚と、`llama-rpc-server:50052` が公開する worker3 の GPU 1 枚を使う。llama-server の起動時は init コンテナ `wait-rpc-server` が RPC の TCP 接続を待ち、`fetch-model` がキャッシュ済みのモデルを確認するか、モデルを取得する。
+
+## 兆候の判定
+
+| 兆候 | 確認すること |
+| --- | --- |
+| RPC の処理停止（wedge） | 障害時刻の RPC ログが `Accepted` 以降進まず、llama-server が RPC 接続やモデルのロードで止まっている。RPC 側が Ready かつ再起動 0 回でも起こる。probe がないため、RPC Pod の Ready はコンテナの起動を示す。 |
+| llama-server の crash / hang | 再起動回数、`describe pod` の Last State と終了コード（例: 139）、現在と直前のログを確認する。ログが 0 バイトの場合も記録し、init コンテナ待ち、モデルのロード中、起動後の停止を区別する。startup probe の猶予はメインコンテナ起動から約 60 分。 |
+| KV キャッシュ容量超過 | Service が応答していて、長い入力や同時リクエストで失敗する場合は、llama-server のログにコンテキスト長や KV キャッシュ容量に関するエラーがあるか確認する。現構成は 131,072 トークンの KV プールを 2 スロットで共有する。入力・出力トークン数と同時実行数を記録し、短いリクエストで比較する。 |
+| Ready な Endpoints が空 | `vllm-openai-service` の EndpointSlice で Ready なアドレスが 0 件なら、llama-server の Ready 状態を確認する。LiteLLM では `Connection error` として見えることがある。 |
+
+## 復旧前に証跡を採取する
+
+Pod を再作成する前に、以下の出力を障害記録に保存する。Pod 一覧から調査対象の名前を選ぶ。直前のコンテナがなければ `--previous` はエラーになるので、その結果も記録する。共有前にログやイベントに含まれる資格情報や利用者データを除く。
+
+```bash
+date -u
+kubectl --context prod -n kigawa-net-llm get pods -l app=llama-rpc-server -o wide
+kubectl --context prod -n kigawa-net-llm get pods -l app=vllm,component=llama-server -o wide
+
+rpc_pod='<llama-rpc-server の Pod 名>'
+llama_pod='<llama-server の Pod 名>'
+
+kubectl --context prod -n kigawa-net-llm logs "$rpc_pod" -c rpc-server --timestamps
+kubectl --context prod -n kigawa-net-llm logs "$rpc_pod" -c rpc-server --timestamps --previous
+kubectl --context prod -n kigawa-net-llm logs "$llama_pod" -c llama-server --timestamps
+kubectl --context prod -n kigawa-net-llm logs "$llama_pod" -c llama-server --timestamps --previous
+kubectl --context prod -n kigawa-net-llm logs "$llama_pod" -c wait-rpc-server --timestamps
+kubectl --context prod -n kigawa-net-llm logs "$llama_pod" -c fetch-model --timestamps
+kubectl --context prod -n kigawa-net-llm describe pod "$rpc_pod" "$llama_pod"
+kubectl --context prod -n kigawa-net-llm get events --sort-by=.lastTimestamp
+kubectl --context prod -n kigawa-net-llm get endpoints vllm-openai-service llama-rpc-server -o wide
+kubectl --context prod -n kigawa-net-llm describe endpointslice -l kubernetes.io/service-name=vllm-openai-service
+kubectl --context prod -n kigawa-net-llm-proxy logs deployment/litellm --timestamps --since=30m
+```
+
+HTTP の確認には `port-forward` と手元の `curl` を使う。llama.cpp イメージには curl が入っていないため、`kubectl exec` での curl はツールが入っている診断用 Pod がある場合の補助手段とする。Service にバックエンドがない間、Service 宛ての port-forward が失敗することも記録する。
+
+## RPC 障害からの復旧
+
+1. **rpc-server を再作成し、Ready を待つ。** RPC の再作成で既存の llama-server の接続は切断される。rollout が失敗する場合は Pod のログとイベントを採取してエスカレーションする。
+
+   ```bash
+   kubectl --context prod -n kigawa-net-llm rollout restart deployment/llama-rpc-server
+   kubectl --context prod -n kigawa-net-llm rollout status deployment/llama-rpc-server --timeout=5m
+   kubectl --context prod -n kigawa-net-llm get pods -l app=llama-rpc-server -o wide
+   ```
+
+2. **新しい RPC Pod の Ready を確認してから、llama-server を再作成する。** Pod 一覧で再作成後の新しい Pod 名を確認し、その Pod が Ready になるまで待つ。初回ダウンロードを含む場合は、経過時間と init コンテナの進捗を確認する。
+
+   ```bash
+   kubectl --context prod -n kigawa-net-llm rollout restart deployment/llama-server
+   kubectl --context prod -n kigawa-net-llm get pods -l app=vllm,component=llama-server -o wide
+   new_llama_pod='<再作成後の llama-server の Pod 名>'
+   kubectl --context prod -n kigawa-net-llm wait --for=condition=Ready "pod/$new_llama_pod" --timeout=70m
+   ```
+
+3. **Ready な Endpoints と `/health` を確認する。** EndpointSlice に新しい llama-server Pod のアドレスがあり、`Ready: true` であることを確認する。port-forward を起動したまま、別の端末で `curl -fsS --max-time 10 http://127.0.0.1:18000/health` を実行する。
+
+   ```bash
+   kubectl --context prod -n kigawa-net-llm describe endpointslice -l kubernetes.io/service-name=vllm-openai-service
+   kubectl --context prod -n kigawa-net-llm port-forward svc/vllm-openai-service 18000:http
+   ```
+
+4. **LiteLLM 経由で短い推論を実行する。** 次の port-forward を起動し、別の Bash 端末で `production-llm` にアクセスできる LiteLLM キーを非表示で入力する。HTTP 2xx と `choices` 内の応答を確認する。
+
+   ```bash
+   kubectl --context prod -n kigawa-net-llm-proxy port-forward svc/litellm-service 14000:http
+   ```
+
+   ```bash
+   set +x
+   read -r -s -p 'LiteLLM API key: ' litellm_key
+   printf '\n'
+   curl --fail-with-body --silent --show-error --max-time 120 --write-out '\nHTTP %{http_code}\n' \
+     --header @- --header 'Content-Type: application/json' \
+     --data '{"model":"production-llm","messages":[{"role":"user","content":"Reply with OK."}],"max_tokens":8}' \
+     http://127.0.0.1:14000/v1/chat/completions <<< "Authorization: Bearer ${litellm_key}"
+   unset litellm_key
+   ```
+
+## エスカレーションと再発記録
+
+- RPC が Ready にならない、llama-server のロードが進まない、Ready な Endpoints が戻らない、LiteLLM の推論が失敗する、または同じ停止が再発した場合は、LLM 基盤の担当者へ連絡する。止まった手順と採取済みの証跡を添える。
+- 障害の開始・検知・復旧時刻（タイムゾーン付き）、影響範囲、発報したアラート、Pod 名・ノード・イメージ・再起動回数・終了コード、RPC の最後のログ行を記録する。
+- 復旧前後の Ready な Endpoints 数、実施した操作と時刻、`/health` と LiteLLM 推論の結果を記録する。KV 超過の疑いがある場合は、入力・出力トークン数、同時実行数、短いリクエストでの再現有無も記録する。
