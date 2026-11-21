@@ -26,6 +26,7 @@ spec:
               クラスタ内の /health が失敗、または Ready な Endpoints アドレスが 0 件の状態が 5 分以上続いています。
               kubectl -n kigawa-net-llm get endpointslice -l kubernetes.io/service-name=vllm-openai-service
               でバックエンドを確認し、llama-server と llama-rpc-server の Pod 状態とログを確認してください。
+            runbook_url: https://github.com/kigawa-net/kigawa-net-k8s/blob/main/docs/runbooks/production-llm-llama-rpc.md
         - alert: LlamaContainerRestarting
           expr: |
             max by (namespace, pod, container) (
@@ -45,3 +46,43 @@ spec:
               {{ $labels.namespace }} の Pod {{ $labels.pod }} で {{ $labels.container }} の
               直近 15 分の再起動カウンター増分が 2 以上の状態が 2 分以上続いています。
               Pod のイベントと該当コンテナの直前のログ (kubectl logs --previous) を確認してください。
+            runbook_url: https://github.com/kigawa-net/kigawa-net-k8s/blob/main/docs/runbooks/production-llm-llama-rpc.md
+        - alert: LlamaServerPodNotReadyLong
+          expr: |
+            max by (namespace, pod) (
+              kube_pod_status_ready{
+                namespace="kigawa-net-llm",
+                job="kube-state-metrics",
+                condition="true",
+                pod=~"llama-server-.+"
+              }
+            ) == 0
+          # startupProbe に約 60 分の猶予があるため、それより長く待つ。
+          for: 65m
+          labels:
+            severity: warning
+          annotations:
+            summary: "llama-server の Pod {{ $labels.pod }} が長時間 Ready になっていません"
+            description: >-
+              {{ $labels.namespace }} の Pod {{ $labels.pod }} が 65 分以上 Ready になっていません。
+              init コンテナの RPC 待ちとモデル取得、llama-server の起動ログ、Pod のイベントを確認してください。
+            runbook_url: https://github.com/kigawa-net/kigawa-net-k8s/blob/main/docs/runbooks/production-llm-llama-rpc.md
+        - alert: LlamaRpcServerReplicasUnavailable
+          expr: |
+            max by (namespace, deployment) (
+              kube_deployment_status_replicas_available{
+                namespace="kigawa-net-llm",
+                job="kube-state-metrics",
+                deployment="llama-rpc-server"
+              }
+            ) == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: llama-rpc-server に利用可能なレプリカがありません
+            description: >-
+              {{ $labels.namespace }} の Deployment {{ $labels.deployment }} で利用可能なレプリカが
+              5 分以上 0 件です。Pod のイベントと rpc-server のログを確認してください。
+              rpc-server は probe がないため、Ready はコンテナの起動を示し、稼働中の RPC 停滞はこのルールでは検知できません。
+            runbook_url: https://github.com/kigawa-net/kigawa-net-k8s/blob/main/docs/runbooks/production-llm-llama-rpc.md
