@@ -62,7 +62,7 @@ spec:
               mountPath: /work
       containers:
         - name: kivra-agent
-          image: harbor.kigawa.net/library/kivra-agent:main-97a4ad1f4b8fb4f507423117d4c167e1652a1114
+          image: harbor.kigawa.net/library/kivra-agent:main-9a425eb5154222d4b06851ac4400768c3658457a
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
