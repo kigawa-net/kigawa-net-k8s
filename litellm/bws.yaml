@@ -20,3 +20,4 @@ spec:
       secretKeyName: anthropic-api-key
     - bwSecretId: "18991f29-48e2-4753-924f-b457004b9ac5"
       secretKeyName: db-password
+    - {bwSecretId: affbd39f-810c-4f66-88f8-b50b00bd9ad7, secretKeyName: sso-client-secret}
