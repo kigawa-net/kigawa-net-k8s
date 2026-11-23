@@ -291,6 +291,11 @@ spec:
             # この env を読まず、KIVRA_SELFDEV_CONTEXT_PREFIXES(既定 README.md,docs/)になる。止める: この env を外す。
             - name: KIVRA_CHAT_REPO_PREFIXES
               value: "README.md,docs/,build.gradle.kts,settings.gradle.kts,kivra-app/src/,kivra-core/src/,kivra-compose-ui/src/,kivra-model-gateway/src/,kivra-developer/src/,kivra-agent/src/,kivra-memory/src/,kivra-github/src/,kivra-policy/src/,kivra-scheduler/src/,kivra-exkes/src/,kivra-observability/src/,kivra-ui-api/src/,kivra-web/src/"
+            # プロジェクトチャットの会話の毎ターン要約(ADR 0023 追補 8、kivra#592)。有効なターンごとに、要約のモデル呼び出しが 1 回増える(費用は返信と同じ予算の枠)。
+            # 要約に失敗したときは、従来の直近 20 件の窓で返信する。必要な image: kivra#592 以降。古い image は、この env を読まない。
+            # 止める: この env を外すか false にして再デプロイする。
+            - name: KIVRA_CHAT_SUMMARY_ENABLED
+              value: "true"
             - name: KIVRA_SELFDEV_ROOT_APPROVER
               valueFrom:
                 secretKeyRef:
