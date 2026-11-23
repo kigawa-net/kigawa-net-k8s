@@ -64,6 +64,25 @@ spec:
                 secretKeyRef:
                   name: litellm
                   key: db-password
+            - name: GENERIC_CLIENT_ID
+              value: "litellm-ui"
+            - name: GENERIC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: litellm
+                  key: sso-client-secret
+            - name: GENERIC_AUTHORIZATION_ENDPOINT
+              value: "https://user.kigawa.net/realms/develop/protocol/openid-connect/auth"
+            - name: GENERIC_TOKEN_ENDPOINT
+              value: "https://user.kigawa.net/realms/develop/protocol/openid-connect/token"
+            - name: GENERIC_USERINFO_ENDPOINT
+              value: "https://user.kigawa.net/realms/develop/protocol/openid-connect/userinfo"
+            - name: GENERIC_SCOPE
+              value: "openid profile email"
+            - name: GENERIC_USER_ID_ATTRIBUTE
+              value: "sub"
+            - name: PROXY_BASE_URL
+              value: "https://litellm.kigawa.net"
           volumeMounts:
             - name: config
               mountPath: /app/config.yaml
