@@ -40,6 +40,63 @@ kubectl --context prod -n kigawa-net-llm-proxy logs deployment/litellm --timesta
 
 HTTP の確認には `port-forward` と手元の `curl` を使う。llama.cpp イメージには curl が入っていないため、`kubectl exec` での curl はツールが入っている診断用 Pod がある場合の補助手段とする。Service にバックエンドがない間、Service 宛ての port-forward が失敗することも記録する。
 
+### RPC が wedge したときの追加採取
+
+再作成前に RPC Pod で TCP の状態・送受信キューと GPU の使用状況を採取する。採取時刻と Pod 名を記録する。
+
+```bash
+date -u
+kubectl --context prod -n kigawa-net-llm exec "$rpc_pod" -c rpc-server -- ss -tnp
+kubectl --context prod -n kigawa-net-llm exec "$rpc_pod" -c rpc-server -- nvidia-smi
+kubectl --context prod -n kigawa-net-llm exec "$rpc_pod" -c rpc-server -- sh -c '
+  for comm in /proc/[0-9]*/comm; do
+    read -r name < "$comm" || continue
+    [ "$name" = rpc-server ] || continue
+    stack=${comm%/comm}/stack
+    printf "%s\n" "$stack"
+    cat "$stack"
+    exit $?
+  done
+  printf "rpc-server PID not found\n" >&2
+  exit 1
+'
+```
+
+`ss` はポート 50052 の接続を確認する。`/proc/<pid>/stack` はカーネルスタックで、取得可否はカーネル設定や権限に依存する。ツールが入っていない、Pod に入れない、権限が足りない場合はエラーを記録し、パッケージ追加や権限変更をせず復旧へ進む。
+
+**稼働中の RPC に定期 HELLO プローブを当てない。** b12199 の RPC サーバーは受け付けた接続を直列に処理する。プローブの接続・切断が推論用の接続と競合し、稼働中のトラフィックに影響し得る。調査時も既存接続の観測には上記の `ss` を使う。[b12199 の RPC 実装](https://github.com/ggml-org/llama.cpp/blob/b12199/ggml/src/ggml-rpc/ggml-rpc.cpp)
+
+b12199 の `GGML_RPC_DEBUG=1` は接続・割り当て・グラフ計算などのデバッグログを有効にする。ログ量が増え、RPC Deployment の設定変更で Pod が再作成されるため、使用する場合は停止を許容できる調査時間帯に限る。[b12199 の RPC ログ設定](https://github.com/ggml-org/llama.cpp/blob/b12199/tools/rpc/README.md#troubleshooting)
+
+### llama-server の `/metrics` を採取する（P2b / A2）
+
+正常時の基準として、稼働中の llama-server Pod が返す系列名を確認する。対象の Pod 名を `llama_pod` に設定し、Pod の HTTP ポートをローカルに転送する。Pod を指定すれば、Service の Ready な Endpoints が空でも、Pod が実行中で HTTP を受け付けている場合は確認できる。
+
+```bash
+kubectl --context prod -n kigawa-net-llm port-forward --address 127.0.0.1 "pod/$llama_pod" 18000:8000
+```
+
+別の Bash 端末で実行する。認証には llama-server が参照する Secret `vllm` の `api-key` を使う。キーは画面に表示せず、curl の標準入力で渡す。障害時に HTTP エラーやタイムアウトが出た場合はその結果も記録し、証跡採取のために復旧を待たせない。採取後は port-forward を停止する。
+
+```bash
+(
+  set +ax
+  set -o pipefail
+  unset api_key
+  api_key=$(kubectl --context prod -n kigawa-net-llm get secret vllm \
+    -o 'jsonpath={.data.api-key}' | base64 --decode) || exit 1
+  if [ -z "$api_key" ]; then
+    printf 'vllm Secret の api-key を取得できませんでした\n' >&2
+    exit 1
+  fi
+  curl -q --noproxy '*' --fail --silent --show-error --max-time 10 \
+    --header @- http://127.0.0.1:18000/metrics <<< "Authorization: Bearer ${api_key}" |
+    grep -E '^# (HELP|TYPE)[[:space:]]'
+)
+```
+
+採取時刻、Pod 名、イメージと `# HELP` / `# TYPE` の出力を記録する。A2（メトリクスによる検知）は、実出力で系列名・型を確認してから監視設定に反映する。
+
 ## RPC 障害からの復旧
 
 1. **rpc-server を再作成し、Ready を待つ。** RPC の再作成で既存の llama-server の接続は切断される。rollout が失敗する場合は Pod のログとイベントを採取してエスカレーションする。
