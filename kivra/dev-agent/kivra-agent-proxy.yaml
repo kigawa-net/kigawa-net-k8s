@@ -81,6 +81,9 @@ spec:
             - name: client-secret
               mountPath: /run/secrets
               readOnly: true
+            - name: accounts
+              mountPath: /etc/kivra-agent-proxy/accounts
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -88,6 +91,9 @@ spec:
           secret:
             secretName: kivra-agent-proxy-keycloak
             defaultMode: 0440
+        - name: accounts
+          configMap:
+            name: kivra-agent-proxy-accounts-cm
         - name: tmp
           emptyDir:
             sizeLimit: 16Mi

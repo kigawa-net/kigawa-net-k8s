@@ -100,6 +100,13 @@ spec:
               value: "real"
             - name: KIVRA_AGENT_NEW_ERROR_CODES
               value: "1" # EMPTY_PATCH などを CLI_NONZERO に丸めず、専用の失敗理由で送る(kivra 側は受理済み)。止める: この env を外す
+            # プロジェクト設定から選んだ Claude アカウントの、許可する ID の集合(kivra#601、ADR 0010 追補 9)。
+            # proxy の登録(kivra-agent-proxy-accounts-cm)と、kivra 側の選択肢(KIVRA_CLAUDE_ACCOUNTS)を包含する必要がある。
+            # 集合の外の ID を受け取った attempt は Job を作らず fail し、既定のアカウントへは落ちない。
+            # claim にアカウントが無いとき(プロジェクト未設定)は、従来どおり既定の /anthropic を使う。
+            # 止める: この env を外して再デプロイする(既定アカウントのみ)。
+            - name: KIVRA_AGENT_ALLOWED_CLAUDE_ACCOUNTS
+              value: "dev-default"
             - name: JAVA_OPTS
               value: "-Xms128m -Xmx384m -XX:+UseG1GC -XX:+UseContainerSupport"
           resources:

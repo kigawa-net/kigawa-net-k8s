@@ -20,3 +20,6 @@ data:
   KIVRA_PROXY_WIF_ORGANIZATION_ID: "e1c1d300-e0a4-440c-badb-98548fdf42dc"
   KIVRA_PROXY_WIF_SERVICE_ACCOUNT_ID: "svac_01Ag9ow3Eu98GtMvLs2JCtUx"
   KIVRA_PROXY_WIF_WORKSPACE_ID: "wrkspc_01E6uq7ZNqUrt7p9oyiJgPVL"
+  # 名前付きアカウント(kivra#601、ADR 0010 追補 9)。上の 4 ID は「アカウント未指定」の既定として残す。
+  # このファイルを消すと、名前付き経路(/anthropic/<id>)は 403 になり、既定の経路はそのまま動く。
+  KIVRA_PROXY_WIF_ACCOUNTS_FILE: "/etc/kivra-agent-proxy/accounts/accounts.json"
