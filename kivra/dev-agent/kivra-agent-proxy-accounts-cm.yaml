@@ -1,0 +1,20 @@
+# 名前付き Claude アカウントの登録(kivra#601、ADR 0010 追補 9。書式は kivra の agent-runtime/README.md)。
+# プロキシは起動時に一度だけ読む。ID と WIF の 4 つの ID は秘密ではない(Anthropic の長期キーは持たない)。
+# ここでは既存のデフォルト WIF を id "dev-default" として登録し、経路(/anthropic/<id>)の動作を dev で確認できるようにする。
+# 別の Anthropic アカウントを足すときは、この配列に 1 要素を足して再デプロイする。プロキシの再起動が要る。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kivra-agent-proxy-accounts-cm
+  namespace: kigawa-net-kivra-dev-agent
+data:
+  accounts.json: |
+    [
+      {
+        "id": "dev-default",
+        "federation_rule_id": "fdrl_01FacAS74rvTgALAAffyQDAT",
+        "organization_id": "e1c1d300-e0a4-440c-badb-98548fdf42dc",
+        "service_account_id": "svac_01Ag9ow3Eu98GtMvLs2JCtUx",
+        "workspace_id": "wrkspc_01E6uq7ZNqUrt7p9oyiJgPVL"
+      }
+    ]
