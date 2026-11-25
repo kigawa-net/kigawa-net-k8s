@@ -13,6 +13,17 @@ LiteLLM の `production-llm` は `kigawa-net-llm` の `vllm-openai-service`（HT
 | KV キャッシュ容量超過 | Service が応答していて、長い入力や同時リクエストで失敗する場合は、llama-server のログにコンテキスト長や KV キャッシュ容量に関するエラーがあるか確認する。現構成は 131,072 トークンの KV プールを 2 スロットで共有する。入力・出力トークン数と同時実行数を記録し、短いリクエストで比較する。 |
 | Ready な Endpoints が空 | `vllm-openai-service` の EndpointSlice で Ready なアドレスが 0 件なら、llama-server の Ready 状態を確認する。LiteLLM では `Connection error` として見えることがある。 |
 
+## アラートからの切り分け
+
+| アラート | 検知条件 |
+| --- | --- |
+| `VllmOpenaiServiceUnavailable`（critical） | Service の `/health` 失敗または Ready な Endpoints 0 件が 5 分継続。両系列が欠けている間は、`llama-server` と `vllm-serve` の少なくとも一方が稼働予定で、両 Deployment に Ready レプリカがない状態を同じアラートで検知する。 |
+| `LlamaContainerRestarting`（warning） | 同一コンテナで直近 15 分に 2 回以上の再起動がある状態が 2 分継続。単発の再起動後に Service 停止が続く場合は上の critical を起点に、直前ログと終了コードを確認する。 |
+| `LlamaServerPodNotReadyLong`（warning） | llama-server Pod の NotReady が 65 分継続。起動時のロード猶予約 60 分を過ぎても復帰しない状態を示す。 |
+| `LlamaRpcServerReplicasUnavailable`（critical） | RPC Deployment の利用可能レプリカ 0 件が 5 分継続。 |
+
+モデルのロード中に Service が 5 分以上停止すると、計画作業でも Service の critical は発報し得る。再起動後 10〜30 分で NotReady を警告すると、起動猶予内のロードでも同じ停止について警告が重なる。単発再起動から 5 分未満で復帰した場合や、RPC が停止しても `/health` と Ready が正常のままの場合は、これらの状態監視で検知できないことがある。
+
 ## 復旧前に証跡を採取する
 
 Pod を再作成する前に、以下の出力を障害記録に保存する。Pod 一覧から調査対象の名前を選ぶ。直前のコンテナがなければ `--previous` はエラーになるので、その結果も記録する。共有前にログやイベントに含まれる資格情報や利用者データを除く。
