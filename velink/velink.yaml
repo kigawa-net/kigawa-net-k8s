@@ -322,7 +322,7 @@ spec:
                     - key: ca.crt
                       path: ca.crt
 ---
-# Service (NodePort for development)
+# Service
 apiVersion: v1
 kind: Service
 metadata:
@@ -332,8 +332,8 @@ metadata:
     app.kubernetes.io/name: velink-remote
     app.kubernetes.io/part-of: velink
 spec:
-  # 認証のない開発用サービス。到達範囲を VPN / firewall で制限すること。
-  type: NodePort
+  # 公開は Ingress + oauth2-proxy 経由
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: velink-remote
   ports:
@@ -341,4 +341,3 @@ spec:
       protocol: TCP
       port: 8080
       targetPort: websocket
-      nodePort: 30080
