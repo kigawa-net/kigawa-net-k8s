@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: velink-oauth2-proxy-config
+  namespace: kigawa-net-velink
+data:
+  # alpha config を使うと --provider / --upstream などの従来フラグは使えず、
+  # プロバイダ・上流はすべてここに書く(フラグは skip-jwt-bearer-tokens 等のコア項目のみ)。
+  alpha.yaml: |
+    server:
+      bindAddress: 0.0.0.0:4180
+    upstreamConfig:
+      upstreams:
+        - id: velink
+          path: /
+          uri: http://velink-remote.kigawa-net-velink.svc.cluster.local:8080
+          # 長時間のセッション・WebSocket を想定
+          timeout: 3600s
+          proxyWebSockets: true
+    providers:
+      - id: keycloak-develop
+        provider: oidc
+        # Bearer 専用モードでは使われない。起動要件を満たすためのダミー値(秘匿情報ではない)
+        clientID: velink
+        clientSecret: unused
+        oidcConfig:
+          issuerURL: https://user.kigawa.net/realms/develop
+          # クライアント(velink-desktop)のトークンの aud は velink
+          audienceClaims: [aud]
+          extraAudiences: [velink]
+          # トークンに email が無い場合があるため sub を使う
+          emailClaim: sub
