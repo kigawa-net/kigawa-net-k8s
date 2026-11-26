@@ -99,3 +99,25 @@ spec:
               5 分以上 0 件です。Pod のイベントと rpc-server のログを確認してください。
               rpc-server は probe がないため、Ready はコンテナの起動を示し、稼働中の RPC 停滞はこのルールでは検知できません。
             runbook_url: https://github.com/kigawa-net/kigawa-net-k8s/blob/main/docs/runbooks/production-llm-llama-rpc.md
+        - alert: LlamaRequestsStalled
+          # job は PodMonitor の namespace/name。各条件を同一 scrape target の系列で評価する。
+          # up == 0 は既存の InstanceDown と TargetDown が検知する。
+          expr: |
+            llamacpp:requests_processing{job="kigawa-net-llm/llama-server"} > 0
+            and
+            rate(llamacpp:n_decode_total{job="kigawa-net-llm/llama-server"}[5m]) == 0
+            and
+            rate(llamacpp:prompt_tokens_total{job="kigawa-net-llm/llama-server"}[5m]) == 0
+            and
+            up{job="kigawa-net-llm/llama-server"} == 1
+          # 長い prefill でカウンターの更新が遅れる場合を考慮する。
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "llama-server の Pod {{ $labels.pod }} でリクエスト処理が停滞しています"
+            description: >-
+              {{ $labels.namespace }} の Pod {{ $labels.pod }} で処理中のリクエストがあり、
+              直近 5 分の decode と prompt token の増加率がともに 0 の状態が 15 分以上続いています。
+              llama-server と rpc-server のログ、および LiteLLM のタイムアウトを確認してください。
+            runbook_url: https://github.com/kigawa-net/kigawa-net-k8s/blob/main/docs/runbooks/production-llm-llama-rpc.md

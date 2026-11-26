@@ -21,8 +21,16 @@ LiteLLM の `production-llm` は `kigawa-net-llm` の `vllm-openai-service`（HT
 | `LlamaContainerRestarting`（warning） | 同一コンテナで直近 15 分に 2 回以上の再起動がある状態が 2 分継続。単発の再起動後に Service 停止が続く場合は上の critical を起点に、直前ログと終了コードを確認する。 |
 | `LlamaServerPodNotReadyLong`（warning） | llama-server Pod の NotReady が 65 分継続。起動時のロード猶予約 60 分を過ぎても復帰しない状態を示す。 |
 | `LlamaRpcServerReplicasUnavailable`（critical） | RPC Deployment の利用可能レプリカ 0 件が 5 分継続。 |
+| `LlamaRequestsStalled`（warning） | scrape に成功していて処理中のリクエストがあり、直近 5 分の decode と prompt token の増加率がともに 0 の状態が同じ Pod で 15 分継続。 |
 
 モデルのロード中に Service が 5 分以上停止すると、計画作業でも Service の critical は発報し得る。再起動後 10〜30 分で NotReady を警告すると、起動猶予内のロードでも同じ停止について警告が重なる。単発再起動から 5 分未満で復帰した場合や、RPC が停止しても `/health` と Ready が正常のままの場合は、これらの状態監視で検知できないことがある。
+
+### `LlamaRequestsStalled` と scrape 失敗を切り分ける
+
+1. Prometheus の Targets で scrape pool `podMonitor/kigawa-net-llm/llama-server/0` を開き、アラートの Pod と直近の scrape 結果を確認する。クエリは `up{job="kigawa-net-llm/llama-server"}` を使う。
+2. `up=1` なら、同じ Pod の `llamacpp:requests_processing` と、`llamacpp:n_decode_total`、`llamacpp:prompt_tokens_total` の 5 分間の増加率をグラフで確認する。どちらかのカウンターが進んでいれば stall の条件は外れる。長い入力の prefill ではカウンター更新が遅れる場合があるため、LiteLLM のタイムアウトと llama-server のログを同時刻で確認する。RPC 停滞が疑われる場合は下記の手順で RPC ログと既存の TCP 接続の状態を採取する。
+3. `up=0` なら、既存の `InstanceDown` と `TargetDown` が検知する。Targets のエラーが HTTP 401 なら、下記の port-forward で現行キーを確認し、PodMonitor の Secret 参照とキー更新時刻を照合する。接続エラーやタイムアウトなら、Pod の状態、Prometheus から Pod の HTTP ポートへの到達性、llama-server のログを確認する。
+4. ターゲットが表示されない場合は、PodMonitor の `release` ラベル、Pod のセレクターとポート名、Prometheus Operator のイベントやログを確認する。Operator による Secret 参照の解決から本番 scrape までの動作は未検証。初回同期時は Targets に対象 Pod が現れ、`up=1` になることを確認する。`up` 系列自体がない場合、`InstanceDown` と `TargetDown` は発報しない。
 
 ## 復旧前に証跡を採取する
 
@@ -79,15 +87,22 @@ kubectl --context prod -n kigawa-net-llm exec "$rpc_pod" -c rpc-server -- sh -c 
 
 b12199 の `GGML_RPC_DEBUG=1` は接続・割り当て・グラフ計算などのデバッグログを有効にする。ログ量が増え、RPC Deployment の設定変更で Pod が再作成されるため、使用する場合は停止を許容できる調査時間帯に限る。[b12199 の RPC ログ設定](https://github.com/ggml-org/llama.cpp/blob/b12199/tools/rpc/README.md#troubleshooting)
 
-### llama-server の `/metrics` を採取する（P2b / A2）
+### llama-server の `/metrics` を確認する
 
-正常時の基準として、稼働中の llama-server Pod が返す系列名を確認する。対象の Pod 名を `llama_pod` に設定し、Pod の HTTP ポートをローカルに転送する。Pod を指定すれば、Service の Ready な Endpoints が空でも、Pod が実行中で HTTP を受け付けている場合は確認できる。
+稼働中の llama-server Pod が返す系列名と stall の判定に使う現在値を確認する。対象の Pod 名を `llama_pod` に設定し、Pod の HTTP ポートをローカルに転送する。Pod を指定すれば、Service の Ready な Endpoints が空でも、Pod が実行中で HTTP を受け付けている場合は確認できる。
 
 ```bash
 kubectl --context prod -n kigawa-net-llm port-forward --address 127.0.0.1 "pod/$llama_pod" 18000:8000
 ```
 
-別の Bash 端末で実行する。認証には llama-server が参照する Secret `vllm` の `api-key` を使う。キーは画面に表示せず、curl の標準入力で渡す。障害時に HTTP エラーやタイムアウトが出た場合はその結果も記録し、証跡採取のために復旧を待たせない。採取後は port-forward を停止する。
+別の Bash 端末で無認証のリクエストを実行し、HTTP 401 を確認する。
+
+```bash
+curl -q --noproxy '*' --silent --show-error --max-time 10 \
+  --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:18000/metrics
+```
+
+Bearer 認証には llama-server が参照する Secret `vllm` の `api-key` を使う。キーは画面に表示せず、curl の標準入力で渡す。障害時に HTTP エラーやタイムアウトが出た場合はその結果も記録し、証跡採取のために復旧を待たせない。採取後は port-forward を停止する。
 
 ```bash
 (
@@ -102,11 +117,11 @@ kubectl --context prod -n kigawa-net-llm port-forward --address 127.0.0.1 "pod/$
   fi
   curl -q --noproxy '*' --fail --silent --show-error --max-time 10 \
     --header @- http://127.0.0.1:18000/metrics <<< "Authorization: Bearer ${api_key}" |
-    grep -E '^# (HELP|TYPE)[[:space:]]'
+    grep -E '^(# (HELP|TYPE)[[:space:]]|llamacpp:(requests_processing|requests_deferred|n_decode_total|prompt_tokens_total)[[:space:]])'
 )
 ```
 
-採取時刻、Pod 名、イメージと `# HELP` / `# TYPE` の出力を記録する。A2（メトリクスによる検知）は、実出力で系列名・型を確認してから監視設定に反映する。
+採取時刻、Pod 名、イメージとメトリクス出力を記録する。カウンターの進捗は Prometheus の時系列で確認するか、別の時刻に同じ Pod から採取して比較する。
 
 ## RPC 障害からの復旧
 
