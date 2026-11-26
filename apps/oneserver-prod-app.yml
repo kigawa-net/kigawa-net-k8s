@@ -16,6 +16,9 @@ spec:
     namespace: onemc-rpgcore
 
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
       - ApplyOutOfSyncOnly=true
