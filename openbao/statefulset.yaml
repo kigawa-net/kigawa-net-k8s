@@ -81,6 +81,31 @@ spec:
               mountPath: /dev/log
             - name: tmp
               mountPath: /tmp
+        # 同じ Pod の 127.0.0.1:8200 を見て、Sealed なら unseal する。
+        # 手動 unseal 運用のままだと、Pod の作り直しのたびに Sealed で止まる(2026-11-27 に発生)。
+        - name: auto-unseal
+          image: quay.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+          command: ["/bin/sh", "/openbao/unseal/unseal.sh"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: auto-unseal
+              mountPath: /openbao/unseal
+              readOnly: true
+            - name: auto-unseal-keys
+              mountPath: /openbao/unseal/keys
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: config
           configMap:
@@ -96,6 +121,17 @@ spec:
             type: Socket
         - name: tmp
           emptyDir: {}
+        - name: auto-unseal
+          configMap:
+            name: openbao-auto-unseal
+            defaultMode: 0555
+        - name: auto-unseal-keys
+          secret:
+            # git には置かない。手動で作る:
+            #   kubectl --context prod -n kigawa-net-openbao create secret generic openbao-unseal-keys \
+            #     --from-file=1.txt=<unseal-key-1.txt> --from-file=2.txt=... --from-file=3.txt=...
+            secretName: openbao-unseal-keys
+            defaultMode: 0400
   volumeClaimTemplates:
     - metadata:
         name: data
