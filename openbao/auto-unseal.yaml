@@ -1,0 +1,50 @@
+# OpenBao(bao-01)の自動 unseal。sidecar が同じ Pod の 127.0.0.1:8200 を叩く。
+#
+# - 鍵は Secret openbao-unseal-keys(*.txt)から読む。この Secret は git に置かない
+#   (クラスタに手動で作る。README か docs を参照)
+# - ループバック宛なので TLS の検証は省く(--no-check-certificate)。Pod の外に出ない
+# - 意図的に封をしたいときは、この sidecar を外す(StatefulSet から削除)か Secret を消す
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao-auto-unseal
+  namespace: kigawa-net-openbao
+data:
+  unseal.sh: |
+    #!/bin/sh
+    set -u
+    api="https://127.0.0.1:8200"
+    key_dir=/openbao/unseal/keys
+    log() { echo "openbao-auto-unseal: $*"; }
+
+    status() {
+      wget -q -O - --no-check-certificate --timeout=5 "$api/v1/sys/seal-status" 2>/dev/null
+    }
+
+    log "開始した"
+    while :; do
+      st=$(status) || { sleep 10; continue; }
+      case "$st" in
+        *'"initialized":false'*) sleep 10; continue ;;
+        *'"sealed":false'*)      sleep 15; continue ;;
+        *'"sealed":true'*)       ;;
+        *) sleep 10; continue ;;
+      esac
+
+      log "sealed を検出した。unseal する"
+      for f in "$key_dir"/*.txt; do
+        [ -s "$f" ] || continue
+        # 鍵は標準入力(--post-file=-)で送る。argv に載せない
+        if printf '{"key":"%s"}' "$(tr -d '\r\n' < "$f")" |
+          wget -q -O /dev/null --no-check-certificate --timeout=10 \
+            --header='Content-Type: application/json' --post-file=- \
+            "$api/v1/sys/unseal"; then
+          :
+        fi
+        st=$(status) || break
+        case "$st" in
+          *'"sealed":false'*) log "unseal した"; break ;;
+        esac
+      done
+      sleep 5
+    done
