@@ -5,10 +5,16 @@ metadata:
   labels:
     app: el-6
 spec:
-  # 状態をメモリに持つため、常に 1 Pod。更新時も Recreate で入れ替える。
+  # 状態は各 Pod のメモリにあるため replicas は 1 のまま。ただし Recreate だと
+  # 入れ替えの間ずっと 503 になるので、RollingUpdate で新 Pod が Ready になってから
+  # 旧 Pod を落とす。重なる数秒間は「空のアリーナ」が 2 つできるが、旧 Pod が消えると
+  # 全員が新 Pod に再接続する（元々デプロイで状態はリセットされる）。
   replicas: 1
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: el-6
@@ -19,6 +25,8 @@ spec:
     spec:
       imagePullSecrets:
         - name: harbor-registry
+      # SSE の接続をすぐ切らず、終了通知を出せる程度の猶予
+      terminationGracePeriodSeconds: 15
       containers:
         - name: el-6
           image: harbor.kigawa.net/private/el-6:main-6f5578d3665c1977e247a858bcbc7e8ca6ef2722
@@ -37,14 +45,18 @@ spec:
             httpGet:
               path: /
               port: 3000
-            initialDelaySeconds: 5
-            periodSeconds: 10
+            # 起動は 1 秒未満なので、早く Ready にして旧 Pod の停止を早める
+            initialDelaySeconds: 1
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 2
           livenessProbe:
             httpGet:
               path: /
               port: 3000
-            initialDelaySeconds: 20
+            initialDelaySeconds: 15
             periodSeconds: 20
+            failureThreshold: 3
           resources:
             requests:
               cpu: 50m
