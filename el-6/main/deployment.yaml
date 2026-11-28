@@ -5,11 +5,10 @@ metadata:
   labels:
     app: el-6
 spec:
-  # 状態は各 Pod のメモリにあるため replicas は 1 のまま。ただし Recreate だと
-  # 入れ替えの間ずっと 503 になるので、RollingUpdate で新 Pod が Ready になってから
-  # 旧 Pod を落とす。重なる数秒間は「空のアリーナ」が 2 つできるが、旧 Pod が消えると
-  # 全員が新 Pod に再接続する（元々デプロイで状態はリセットされる）。
-  replicas: 1
+  # 状態はリーダー Pod のメモリにあり、Redis に退避される。engine を動かすのは
+  # Redis のロック（arena:leader）を取った 1 Pod だけで、他の Pod はリクエストを
+  # その Pod へ転送する。リーダーが落ちると数秒で別の Pod が昇格し、状態を復元する。
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -44,6 +43,11 @@ spec:
             # 状態の退避・復元先（同一 namespace の Redis）。未設定なら保存しない
             - name: REDIS_URL
               value: redis://redis:6379
+            # リーダー以外の Pod がリクエストを転送する先（自分の Pod IP）
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
           readinessProbe:
             httpGet:
               path: /
