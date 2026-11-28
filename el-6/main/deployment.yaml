@@ -66,7 +66,3 @@ spec:
       targetPort: 3000
       protocol: TCP
   type: ClusterIP
-  template:
-    spec:
-      containers:
-        - image: harbor.kigawa.net/private/el-6:main-70c4bd1030ce6e723ca44b02bda9fd2fedcc5572
