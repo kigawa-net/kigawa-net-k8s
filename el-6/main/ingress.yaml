@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: el-6
+  annotations:
+    haproxy.org/timeout-connect: "10s"
+    # SSE の長時間接続のため
+    haproxy.org/timeout-server: "3600s"
+    haproxy.org/timeout-tunnel: "3600s"
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: el-6.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: el-6
+                port:
+                  number: 3000

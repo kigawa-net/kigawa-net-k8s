@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: el-6
+  labels:
+    app: el-6
+spec:
+  # 状態をメモリに持つため、常に 1 Pod。更新時も Recreate で入れ替える。
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: el-6
+  template:
+    metadata:
+      labels:
+        app: el-6
+    spec:
+      imagePullSecrets:
+        - name: harbor-registry
+      containers:
+        - name: el-6
+          image: harbor.kigawa.net/private/el-6:main-bd8b481c9ea49f6b6317e04ad8b15771f7d11f16
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+              protocol: TCP
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: 0.0.0.0
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: el-6
+spec:
+  selector:
+    app: el-6
+  ports:
+    - port: 3000
+      targetPort: 3000
+      protocol: TCP
+  type: ClusterIP

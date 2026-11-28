@@ -58,6 +58,7 @@ spec:
                     mcp-discord
                     mcp-growi
                     kigawa-net-velink
+                    kigawa-net-el-6
                 - name: DYNAMIC_NAMESPACE_PATTERNS
                   value: |
                     ^platform-lipl-dev-pr-[0-9]+$
