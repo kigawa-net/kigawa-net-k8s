@@ -21,7 +21,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: el-6
-          image: harbor.kigawa.net/private/el-6:main-7fadcc6286bcc09618c73dc9de058dc67270b5fa
+          image: harbor.kigawa.net/private/el-6:main-ff5825d445166585f3ab04866378ba3f4335ce7d
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
