@@ -41,6 +41,9 @@ spec:
               value: "3000"
             - name: HOSTNAME
               value: 0.0.0.0
+            # 状態の退避・復元先（同一 namespace の Redis）。未設定なら保存しない
+            - name: REDIS_URL
+              value: redis://redis:6379
           readinessProbe:
             httpGet:
               path: /
