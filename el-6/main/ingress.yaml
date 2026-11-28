@@ -17,6 +17,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: el-6
+                name: el-6-svc
                 port:
                   number: 3000
