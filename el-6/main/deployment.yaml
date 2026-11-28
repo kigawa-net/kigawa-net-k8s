@@ -28,7 +28,7 @@ spec:
       terminationGracePeriodSeconds: 15
       containers:
         - name: el-6
-          image: harbor.kigawa.net/private/el-6:main-0151f4b5736aa80808d9d8c30537678ecbb9b85a
+          image: harbor.kigawa.net/private/el-6:main-fb4bcb660cd4ee919d8734decd6e48390db9e12a
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
