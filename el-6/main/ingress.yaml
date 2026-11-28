@@ -10,6 +10,19 @@ metadata:
 spec:
   ingressClassName: haproxy
   rules:
+    # 正規のドメイン（2026-11-28 に el-6.kigawa.net から変更）
+    - host: dopaikusa.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: el-6-svc
+                port:
+                  number: 3000
+    # 旧ドメイン。アプリ（next.config.mjs の redirects）が新ドメインへ 308 する。
+    # リダイレクトをやめるときは、このルールを消してからアプリ側の redirects を消す。
     - host: el-6.kigawa.net
       http:
         paths:
