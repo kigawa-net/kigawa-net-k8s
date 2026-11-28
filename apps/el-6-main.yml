@@ -3,6 +3,9 @@ kind: Application
 metadata:
   name: kigawa-net-el-6
   namespace: argocd
+  annotations:
+    # 一度失敗した sync を解除して、最新の main を読み直す
+    argocd.argoproj.io/refresh: hard
 spec:
   project: kigawa-net
 
