@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rpgcore-pr-281
+  namespace: argocd
+spec:
+  project: one
+
+  source:
+    repoURL: https://github.com/OneServerMC/infra.git
+    targetRevision: main
+    path: overlays/pr-281
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: onemc-rpgcore-pr-281
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
