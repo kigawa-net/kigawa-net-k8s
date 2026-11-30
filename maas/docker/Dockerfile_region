@@ -7,6 +7,13 @@ FROM ubuntu:24.04
 
 ARG MAAS_VERSION=3.7
 
+# クラスタからの archive.ubuntu.com は到達できない(接続タイムアウト)。
+# 到達できるミラーに https で向け直す。
+RUN sed -i \
+      -e 's|http://archive.ubuntu.com/ubuntu|https://mirrors.edge.kernel.org/ubuntu|g' \
+      -e 's|http://security.ubuntu.com/ubuntu|https://mirrors.edge.kernel.org/ubuntu|g' \
+      /etc/apt/sources.list.d/ubuntu.sources
+
 # Install systemd and clean up unnecessary units
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
