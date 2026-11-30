@@ -16,6 +16,7 @@ spec:
 
   sourceRepos:
     - https://github.com/project-fusha/*
+    - git@github.com:project-fusha/*
 
   namespaceResourceWhitelist:
     - group: "*"
