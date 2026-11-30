@@ -28,6 +28,7 @@ spec:
                 - name: TARGET_NAMESPACES
                   value: |
                     kigawa-net-admin-panel
+                    kigawa-net-kalender
               image: bitnami/kubectl:latest
               command:
                 - /bin/bash
