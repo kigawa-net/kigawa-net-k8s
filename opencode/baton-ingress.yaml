@@ -1,7 +1,7 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: code-ingress
+  name: baton-ingress
   namespace: kigawa-net-opencode
   annotations:
     haproxy.org/timeout-connect: "10s"
@@ -10,13 +10,13 @@ metadata:
 spec:
   ingressClassName: haproxy
   rules:
-    - host: code.kigawa.net
+    - host: baton.kigawa.net
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: code-oauth2-proxy
+                name: baton-oauth2-proxy
                 port:
                   number: 80
