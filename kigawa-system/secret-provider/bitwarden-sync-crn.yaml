@@ -71,6 +71,7 @@ spec:
                     kigawa-net-kivra-dev
                     kigawa-net-kivra-dev-agent
                     latte
+                    platform-forgejo
                 - name: DYNAMIC_NAMESPACE_PATTERNS
                   value: |
                     ^platform-lipl-dev-pr-[0-9]+$
