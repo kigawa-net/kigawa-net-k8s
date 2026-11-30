@@ -1,17 +1,17 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: code-oauth2-proxy
+  name: baton-oauth2-proxy
   namespace: kigawa-net-opencode
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: code-oauth2-proxy
+      app: baton-oauth2-proxy
   template:
     metadata:
       labels:
-        app: code-oauth2-proxy
+        app: baton-oauth2-proxy
     spec:
       containers:
         - name: oauth2-proxy
@@ -19,12 +19,12 @@ spec:
           args:
             - --provider=oidc
             - --oidc-issuer-url=https://user.kigawa.net/realms/develop
-            - --client-id=code
+            - --client-id=baton
             # パブリッククライアント + PKCE。クライアントシークレットは使わない(ダミー値)
             - --client-secret=unused
             - --code-challenge-method=S256
-            - --redirect-url=https://code.kigawa.net/oauth2/callback
-            # main(自宅ホスト) の opencode-promptd。oauth2-proxy を必ず経由させること
+            - --redirect-url=https://baton.kigawa.net/oauth2/callback
+            # main(自宅ホスト) の Baton。oauth2-proxy を必ず経由させること
             # (ufw で prod クラスタのノードだけが 8788 に届く)。
             - --upstream=http://192.168.1.242:8788
             - --http-address=0.0.0.0:4180
@@ -34,7 +34,7 @@ spec:
             - --cookie-secure=true
             - --cookie-expire=168h
             - --reverse-proxy=true
-            # upstream(promptd) は X-Auth-Request-Email が無いと 401 を返す
+            # upstream(Baton) は X-Auth-Request-Email が無いと 401 を返す
             - --set-xauthrequest=true
             - --pass-access-token=false
             - --pass-authorization-header=false
