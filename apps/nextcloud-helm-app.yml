@@ -279,6 +279,30 @@ spec:
             successfulJobsHistoryLimit: 3
             failedJobsHistoryLimit: 5
             backoffLimit: 3
+            # RBD (ReadWriteOnce) をアプリ Pod と共有するため、同じノードに
+            # スケジュールする。nextcloud-redis-client=true は Deployment の
+            # アプリ Pod だけが持つラベルで、完了済みの setup/upgrade Job の
+            # Pod に誤ってマッチして別ノードに落ちるのを防ぐ。
+            affinity:
+              podAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/name
+                          operator: In
+                          values:
+                            - nextcloud
+                        - key: app.kubernetes.io/component
+                          operator: In
+                          values:
+                            - app
+                        - key: nextcloud-redis-client
+                          operator: In
+                          values:
+                            - "true"
+                    topologyKey: kubernetes.io/hostname
+            # スケジュール不能時に cron を永久に塞がないための保険。
+            activeDeadlineSeconds: 600
             securityContext:
               runAsUser: 33
               runAsGroup: 33
