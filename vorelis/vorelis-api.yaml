@@ -13,6 +13,8 @@ spec:
       labels:
         app: vorelis-api
     spec:
+      # 終了時にエンドポイントから外れるのを待つ（ローリング中の 502 対策）。
+      terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -29,6 +31,10 @@ spec:
               containerPort: 8080
             - name: metrics
               containerPort: 9101
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           envFrom:
             - configMapRef:
                 name: vorelis-config
