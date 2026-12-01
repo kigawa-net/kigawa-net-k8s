@@ -61,6 +61,10 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: vorelis-s3, key: secret-key }
+            # 署名付き URL はブラウザから到達できる公開エンドポイントで作る必要がある（内部 DNS だと
+            # Mixed Content と名前解決不能で再生できない）。worker/bot は内部エンドポイントのまま。
+            - name: VORELIS_S3_ENDPOINT
+              value: https://vorelis-s3.kigawa.net
           # 起動時に Flyway が 10 マイグレーションを流す。rook-ceph-rbd が遅く数分かかることがあるため、
           # startupProbe で最大 10 分待つ（liveness はその後に始まる）。
           startupProbe:
