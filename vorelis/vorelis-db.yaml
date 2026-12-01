@@ -52,7 +52,8 @@ spec:
   passwordSecretKeyRef:
     name: vorelis-db
     key: pass
-  maxUserConnections: 50
+  # 再起動で切断済みの接続が残るため余裕を持たせる（2026-12-01）。
+  maxUserConnections: 200
 ---
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: Grant
