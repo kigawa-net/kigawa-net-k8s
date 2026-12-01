@@ -23,7 +23,7 @@ spec:
       containers:
         - name: worker
           image: harbor.kigawa.net/library/vorelis-worker:main
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - name: metrics
               containerPort: 9101

@@ -29,7 +29,7 @@ spec:
       containers:
         - name: bot
           image: harbor.kigawa.net/library/vorelis-bot:e909b10
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - name: metrics
               containerPort: 9101
