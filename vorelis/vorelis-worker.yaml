@@ -37,9 +37,6 @@ spec:
             - name: VORELIS_METRICS_TOKEN
               valueFrom:
                 secretKeyRef: { name: vorelis-app, key: metrics-token }
-            - name: VORELIS_STT_API_KEY
-              valueFrom:
-                secretKeyRef: { name: vorelis-app, key: openai-api-key }
             - name: VORELIS_LLM_API_KEY
               valueFrom:
                 secretKeyRef: { name: vorelis-app, key: litellm-api-key }

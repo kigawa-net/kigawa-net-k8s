@@ -39,10 +39,11 @@ data:
 
   # 任意機能（外部 STT / LLM / Webhook を用意したら有効化する）
   VORELIS_STT_ENABLED: "true"
-  VORELIS_STT_BASE_URL: https://api.openai.com/v1
-  VORELIS_STT_MODEL: whisper-1
+  VORELIS_STT_BASE_URL: http://vorelis-stt:8000/v1
+  VORELIS_STT_MODEL: Systran/faster-whisper-small
   VORELIS_STT_LANGUAGE: ja
-  VORELIS_STT_TIMEOUT_SECONDS: "600"
+  # CPU 推論は遅いので長めに待つ。
+  VORELIS_STT_TIMEOUT_SECONDS: "1800"
   VORELIS_SUMMARY_ENABLED: "true"
   VORELIS_LLM_BASE_URL: http://litellm-service.kigawa-net-llm-proxy.svc/v1
   VORELIS_LLM_MODEL: production-llm
