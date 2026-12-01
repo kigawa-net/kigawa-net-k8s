@@ -21,11 +21,8 @@ data:
   VORELIS_API_PORT: "8080"
   VORELIS_METRICS_PORT: "9101"
 
-  # Bot（初期 0 レプリカ。1 に上げる前に実値へ）
-  # 空 = Bot が参加している全 Guild（Guild ごとに 1 録音）。
-  VORELIS_GUILD_ID: ""
-  # 既定 VC は空でよい。`/record start` は実行者の参加 VC を使う（Bot 側で解決）。
-  VORELIS_CHANNEL_ID: ""
+  # Bot。Guild は固定しない（VORELIS_GUILD_ID は設定しない = 参加中の全 Guild を扱う）。
+  # 既定 VC も設定しない。`/record start` は実行者の参加 VC を使う。
 
   # 録音
   VORELIS_SEGMENT_SECONDS: "60"
