@@ -16,6 +16,9 @@ spec:
 
   sourceRepos:
     - https://github.com/project-fusha/*
+    # 2026-12-01: project-fusha/platform は deploy key 無効のため HTTPS に資格情報が無い。
+    # SSH の repo secret (repo-project-fusha-platform-ssh) を使う。
+    - git@github.com:project-fusha/*
 
   namespaceResourceWhitelist:
     - group: "*"
