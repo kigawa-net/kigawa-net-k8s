@@ -18,9 +18,71 @@ jobs:
       - name: yamllint
         run: yamllint -c .yamllint.yml .
 
-  # dry-run は GitHub-hosted runner 前提(bws + WireGuard で 10.0.0.100:6443 へ接続する)で、
-  # Forgejo の self-hosted runner では動かない。runner の job コンテナから k8s API へ届く
-  # 認証(専用 ServiceAccount の kubeconfig を volume で渡す)を用意するまで無効化する。
-  #
-  # TODO: ServiceAccount ci-dryrun と kubeconfig の Secret を作り、act_runner の
-  # container.options で job コンテナにマウントして、kubectl apply --dry-run=server を復活させる。
+  dry-run:
+    # クラスタ内の専用 runner(リポジトリスコープ)。kubeconfig は /etc/ci-kubeconfig に
+    # マウントされる。通常の runner(k8s-runner)にはクラスタの認証情報を渡さない。
+    runs-on: k8s-dryrun
+    env:
+      KUBECONFIG: /etc/ci-kubeconfig/kubeconfig
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install kubectl
+        run: |
+          curl -sSLO "https://dl.k8s.io/release/$(curl -sL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x kubectl
+          sudo mv kubectl /usr/local/bin/kubectl
+          kubectl version --client
+
+      - name: Determine changed YAML files
+        id: changed
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          files=$(git diff --name-only --diff-filter=d "origin/${{ github.base_ref }}" -- '*.yml' '*.yaml' | grep -v '^\.github/' || true)
+          echo "files<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$files" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: kubectl apply --dry-run=server
+        run: |
+          status=0
+          files="${{ steps.changed.outputs.files }}"
+          if [ -z "$files" ]; then
+            echo "変更された YAML ファイルはありません。"
+            exit 0
+          fi
+
+          new_namespaces=$(while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            awk '$1 == "kind:" {is_namespace = ($2 == "Namespace")} is_namespace && $1 == "name:" {print $2; is_namespace = 0}' "$f"
+          done <<< "$files")
+
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            [ -f "$f" ] || { echo "- $f: 削除されたファイルのためスキップ"; continue; }
+
+            echo "### $f"
+
+            # ClusterRole / ClusterRoleBinding / Namespace は CI の権限で server dry-run できない
+            if grep -qE '^kind: (ClusterRole|ClusterRoleBinding|Namespace)\s*$' "$f"; then
+              if ! kubectl create --dry-run=client -f "$f"; then status=1; fi
+              continue
+            fi
+
+            is_new_namespace=false
+            while IFS= read -r ns; do
+              [ -n "$ns" ] || continue
+              if grep -qE "^  namespace: ${ns}$" "$f"; then is_new_namespace=true; break; fi
+            done <<< "$new_namespaces"
+
+            if [ "$is_new_namespace" = true ]; then
+              # 新規 namespace は Namespace 自体がまだ無いので client 側で検証する
+              if ! kubectl create --dry-run=client -f "$f"; then status=1; fi
+            else
+              if ! kubectl apply --dry-run=server -f "$f"; then status=1; fi
+            fi
+          done <<< "$files"
+
+          exit "$status"
