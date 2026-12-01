@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vorelis-config
+  namespace: kigawa-net-vorelis
+data:
+  # DB（MariaDB operator が作る Service 名 = CR 名）
+  VORELIS_DB_HOST: vorelis-db
+  VORELIS_DB_PORT: "3306"
+  VORELIS_DB_NAME: vorelis
+  VORELIS_DB_USER: vorelis
+
+  # S3（Ceph RGW）。RGW が HEALTH_OK に戻ってから有効化する。
+  VORELIS_S3_BUCKET: vorelis-recordings
+  VORELIS_S3_REGION: us-east-1
+  VORELIS_S3_ENDPOINT: http://rook-ceph-rgw-prometheus-store.kigawa-system-rook-ceph.svc.cluster.local:80
+  VORELIS_S3_BACKUP_BUCKET: vorelis-backups
+
+  # API
+  VORELIS_PUBLIC_BASE_URL: https://vorelis.kigawa.net
+  VORELIS_API_PORT: "8080"
+  VORELIS_METRICS_PORT: "9101"
+
+  # Bot（初期 0 レプリカ。1 に上げる前に実値へ）
+  VORELIS_GUILD_ID: "927918274786775080"
+  # 既定 VC は空でよい。`/record start` は実行者の参加 VC を使う（Bot 側で解決）。
+  VORELIS_CHANNEL_ID: ""
+
+  # 録音
+  VORELIS_SEGMENT_SECONDS: "60"
+  VORELIS_SPOOL_DIR: /app/spool
+  VORELIS_GAP_MIN_MILLIS: "100"
+  VORELIS_RECONNECT_ATTEMPTS: "10"
+  VORELIS_RECONNECT_INITIAL_MS: "2000"
+  VORELIS_LEASE_TTL_SECONDS: "60"
+
+  # 保持期間（0 = 無効）。破壊的なので、運用が固まるまで 0 のままにする。
+  VORELIS_RETENTION_DAYS: "0"
+  VORELIS_RETENTION_SWEEP_SECONDS: "3600"
+
+  # 任意機能（外部 STT / LLM / Webhook を用意したら有効化する）
+  VORELIS_STT_ENABLED: "false"
+  VORELIS_SUMMARY_ENABLED: "false"

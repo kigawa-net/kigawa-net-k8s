@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: vorelis-api
+  namespace: kigawa-net-vorelis
+  labels:
+    app: vorelis-api
+spec:
+  selector:
+    app: vorelis-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  type: ClusterIP

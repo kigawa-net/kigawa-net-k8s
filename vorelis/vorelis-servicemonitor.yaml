@@ -1,0 +1,73 @@
+# kube-prometheus-stack（release=prometheus-helm）が拾う ServiceMonitor。
+# /metrics はトークン必須なので、Secret vorelis-app の metrics-token を Bearer で送る。
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: vorelis-api
+  namespace: kigawa-net-vorelis
+  labels:
+    release: prometheus-helm
+spec:
+  namespaceSelector:
+    matchNames:
+      - kigawa-net-vorelis
+  selector:
+    matchLabels:
+      app: vorelis-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: vorelis-app
+          key: metrics-token
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: vorelis-worker
+  namespace: kigawa-net-vorelis
+  labels:
+    release: prometheus-helm
+spec:
+  namespaceSelector:
+    matchNames:
+      - kigawa-net-vorelis
+  selector:
+    matchLabels:
+      app: vorelis-worker
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: vorelis-app
+          key: metrics-token
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: vorelis-bot
+  namespace: kigawa-net-vorelis
+  labels:
+    release: prometheus-helm
+spec:
+  namespaceSelector:
+    matchNames:
+      - kigawa-net-vorelis
+  selector:
+    matchLabels:
+      app: vorelis-bot
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: vorelis-app
+          key: metrics-token

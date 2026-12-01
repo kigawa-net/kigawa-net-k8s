@@ -32,8 +32,6 @@ jobs:
           file: vllm/image/Dockerfile
           load: true
           tags: harbor.kigawa.net/library/vllm-ray:v0.23.0-ray2.37.0
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Verify image
         run: |

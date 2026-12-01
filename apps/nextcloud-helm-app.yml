@@ -150,19 +150,24 @@ spec:
             memory: 3Gi
             cpu: 2000m
 
+        # 2026-12-01: /status.php の応答が 6〜56 秒と大きく変動し、
+        # 既定の timeoutSeconds 10 では liveness が常時失敗して
+        # 約 40 分おきに SIGKILL されていた（12 時間で 19 回）。
+        # 原因は CephFS のバックフィルと worker3(SMR) の I/O 競合で、
+        # 再起動では解消しないため、probe に十分な猶予を持たせる。
         livenessProbe:
           enabled: true
           initialDelaySeconds: 60
-          periodSeconds: 15
-          failureThreshold: 40
-          timeoutSeconds: 10
+          periodSeconds: 30
+          failureThreshold: 10
+          timeoutSeconds: 60
 
         readinessProbe:
           enabled: true
           initialDelaySeconds: 30
-          periodSeconds: 15
-          failureThreshold: 128
-          timeoutSeconds: 10
+          periodSeconds: 30
+          failureThreshold: 60
+          timeoutSeconds: 60
 
         startupProbe:
           enabled: true

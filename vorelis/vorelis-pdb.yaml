@@ -1,0 +1,22 @@
+# 計画メンテナンス時に API と Web が全滅しないようにする。
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vorelis-api
+  namespace: kigawa-net-vorelis
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vorelis-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vorelis-web
+  namespace: kigawa-net-vorelis
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vorelis-web

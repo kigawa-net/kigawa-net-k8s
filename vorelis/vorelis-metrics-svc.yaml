@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: vorelis-worker
+  namespace: kigawa-net-vorelis
+  labels:
+    app: vorelis-worker
+spec:
+  selector:
+    app: vorelis-worker
+  ports:
+    - name: metrics
+      port: 9101
+      targetPort: metrics
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vorelis-bot
+  namespace: kigawa-net-vorelis
+  labels:
+    app: vorelis-bot
+spec:
+  selector:
+    app: vorelis-bot
+  ports:
+    - name: metrics
+      port: 9101
+      targetPort: metrics
+  type: ClusterIP

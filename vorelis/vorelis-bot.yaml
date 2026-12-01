@@ -1,0 +1,70 @@
+# Bot は初期状態で 0 レプリカ。次の準備ができたら 1 に上げる:
+#   1. Secret vorelis-app の bot-token を設定
+#   2. ConfigMap の VORELIS_GUILD_ID / VORELIS_CHANNEL_ID を実値に
+#   3. Bot を対象 Guild に招待（View Channels / Connect / Send Messages）
+# 注意: 1 Bot アカウントは同時に 1 VC にしか接続できない（ADR 0035）。
+# 複数 VC を同時録音する場合は、Bot アカウントごとに別 Deployment（別トークン・別 VC）を用意する。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vorelis-bot
+  namespace: kigawa-net-vorelis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vorelis-bot
+  template:
+    metadata:
+      labels:
+        app: vorelis-bot
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bot
+          image: harbor.kigawa.net/library/vorelis-bot:main
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9101
+          envFrom:
+            - configMapRef:
+                name: vorelis-config
+          env:
+            - name: VORELIS_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: bot-token }
+            - name: VORELIS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: vorelis-db, key: pass }
+            - name: VORELIS_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: metrics-token }
+            - name: VORELIS_INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          volumeMounts:
+            - name: spool
+              mountPath: /app/spool
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "200m"
+            limits:
+              memory: "1Gi"
+              cpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: spool
+          persistentVolumeClaim:
+            claimName: vorelis-spool

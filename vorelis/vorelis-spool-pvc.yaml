@@ -1,0 +1,15 @@
+# bot と worker が共有するスプール（録音セグメントの一時保存）。
+# 両者が同じボリュームを見る必要があるため RWX（rook-cephfs）。
+# 注: cephfs の fsync は rbd より速いが、障害時は保証が弱い。消えてもよいデータのみ置く。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vorelis-spool
+  namespace: kigawa-net-vorelis
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: rook-cephfs
+  resources:
+    requests:
+      storage: 20Gi

@@ -1,0 +1,70 @@
+# メタデータ用の MariaDB。音声は S3（Ceph RGW）に置く。
+# Flyway をアプリ起動時に流すため、アプリ用ユーザーに DDL 権限を与えている。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: vorelis-db
+  namespace: kigawa-net-vorelis
+spec:
+  image: mariadb:11
+  port: 3306
+  rootPasswordSecretKeyRef:
+    name: vorelis-db
+    key: root-pass
+  storage:
+    size: 2Gi
+    storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "100m"
+    limits:
+      memory: "1Gi"
+      cpu: "500m"
+  startupProbe:
+    # rook-ceph-rbd は初回の初期化が遅いことがある（ADR/CLAUDE.md の kivra と同様）
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    failureThreshold: 360
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: vorelis
+  namespace: kigawa-net-vorelis
+spec:
+  mariaDbRef:
+    name: vorelis-db
+  name: vorelis
+  characterSet: utf8mb4
+  collate: utf8mb4_unicode_ci
+---
+# アプリ用ユーザー。Flyway が起動時にマイグレーションを適用するため DDL を含む。
+# DB を分離できるようになったら、migrator とアプリでユーザーを分ける。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: vorelis
+  namespace: kigawa-net-vorelis
+spec:
+  mariaDbRef:
+    name: vorelis-db
+  passwordSecretKeyRef:
+    name: vorelis-db
+    key: pass
+  maxUserConnections: 50
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: vorelis
+  namespace: kigawa-net-vorelis
+spec:
+  mariaDbRef:
+    name: vorelis-db
+  privileges:
+    - "ALL PRIVILEGES"
+  database: vorelis
+  table: "*"
+  username: vorelis
+  grantOption: false

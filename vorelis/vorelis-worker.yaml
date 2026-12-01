@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vorelis-worker
+  namespace: kigawa-net-vorelis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vorelis-worker
+  template:
+    metadata:
+      labels:
+        app: vorelis-worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: harbor.kigawa.net/library/vorelis-worker:main
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9101
+          envFrom:
+            - configMapRef:
+                name: vorelis-config
+          env:
+            - name: VORELIS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: vorelis-db, key: pass }
+            - name: VORELIS_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: metrics-token }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: vorelis-s3, key: access-key }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: vorelis-s3, key: secret-key }
+          volumeMounts:
+            - name: spool
+              mountPath: /app/spool
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "200m"
+            limits:
+              # ミックスで ffmpeg を動かすため、API より多めに取る
+              memory: "2Gi"
+              cpu: "2"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: spool
+          persistentVolumeClaim:
+            claimName: vorelis-spool

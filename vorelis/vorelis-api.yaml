@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vorelis-api
+  namespace: kigawa-net-vorelis
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vorelis-api
+  template:
+    metadata:
+      labels:
+        app: vorelis-api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          # CI（.github/workflows/release.yml）が main のたびに上書きする。固定したい場合はタグを SHA にする。
+          image: harbor.kigawa.net/library/vorelis-api:main
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9101
+          envFrom:
+            - configMapRef:
+                name: vorelis-config
+          env:
+            - name: VORELIS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: vorelis-db, key: pass }
+            - name: VORELIS_SESSION_SECRET
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: session-secret }
+            - name: VORELIS_DISCORD_CLIENT_ID
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: discord-client-id }
+            - name: VORELIS_DISCORD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: discord-client-secret }
+            - name: VORELIS_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: metrics-token }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: vorelis-s3, key: access-key }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: vorelis-s3, key: secret-key }
+          # 起動時に Flyway が 10 マイグレーションを流す。rook-ceph-rbd が遅く数分かかることがあるため、
+          # startupProbe で最大 10 分待つ（liveness はその後に始まる）。
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
