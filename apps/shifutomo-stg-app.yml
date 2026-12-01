@@ -7,7 +7,7 @@ spec:
   project: project-fusha
 
   source:
-    repoURL: https://github.com/project-fusha/platform.git
+    repoURL: git@github.com:project-fusha/platform.git
     targetRevision: main
     path: shifutomo/overlays/stg
 

@@ -130,17 +130,18 @@ spec:
             fsGroup: 33
             fsGroupChangePolicy: "OnRootMismatch"
 
-        replicaCount: 2
+        # 2026-12-01: アプリディレクトリ (/var/www/html) を CephFS から RBD へ移行。
+        # CephFS 上では PHP のコード読み込みが MDS 依存になり、バックフィル中に
+        # /status.php が 10-60 秒かかって liveness で落ちていた。
+        # RBD は ReadWriteOnce のため 2 レプリカは同時マウントできず 1 に減らす。
+        # そのため戦略は Recreate、PDB は無効化する（minAvailable 1 だと drain が止まる）。
+        replicaCount: 1
 
         podDisruptionBudget:
-          enabled: true
-          minAvailable: 1
+          enabled: false
 
         strategy:
-          type: RollingUpdate
-          rollingUpdate:
-            maxSurge: 1
-            maxUnavailable: 0
+          type: Recreate
 
         resources:
           requests:
@@ -188,8 +189,9 @@ spec:
 
         persistence:
           enabled: true
-          storageClass: rook-cephfs
-          accessMode: ReadWriteMany
+          # 2026-12-01: CephFS (RWX) から移行した RBD の既存 PVC を使う。
+          # 旧 PVC nextcloud-nextcloud (rook-cephfs) はロールバック用に残す。
+          existingClaim: nextcloud-nextcloud-rbd
           size: 64Gi
 
         mariadb:
