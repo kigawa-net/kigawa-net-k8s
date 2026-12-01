@@ -3,7 +3,13 @@ kind: Deployment
 metadata:
   name: vorelis-web
   namespace: kigawa-net-vorelis
-spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # 入れ替え中にエンドポイントが 0 にならないようにする（502 の防止）。
+      maxUnavailable: 0
+      maxSurge: 1
+  minReadySeconds: 10
   replicas: 2
   selector:
     matchLabels:
