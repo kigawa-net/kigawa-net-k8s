@@ -22,12 +22,15 @@ data:
   VORELIS_METRICS_PORT: "9101"
 
   # Bot（初期 0 レプリカ。1 に上げる前に実値へ）
-  VORELIS_GUILD_ID: "927918274786775080"
+  # 空 = Bot が参加している全 Guild（Guild ごとに 1 録音）。
+  VORELIS_GUILD_ID: ""
   # 既定 VC は空でよい。`/record start` は実行者の参加 VC を使う（Bot 側で解決）。
   VORELIS_CHANNEL_ID: ""
 
   # 録音
   VORELIS_SEGMENT_SECONDS: "60"
+  # 全員同意（オプトアウト）。拒否は /record revoke。
+  VORELIS_CONSENT_DEFAULT: "granted"
   VORELIS_SPOOL_DIR: /app/spool
   VORELIS_GAP_MIN_MILLIS: "100"
   VORELIS_RECONNECT_ATTEMPTS: "10"
