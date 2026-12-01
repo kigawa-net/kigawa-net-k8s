@@ -25,7 +25,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: kivra
-          image: harbor.kigawa.net/library/kivra:main-ea3e1e726d970ddadf41bd8818274d5649b13a44
+          image: harbor.kigawa.net/library/kivra:main-f9688f15ae9faccabadebfa2a81b342894b26c46
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
