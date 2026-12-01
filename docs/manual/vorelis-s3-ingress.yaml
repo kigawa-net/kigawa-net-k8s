@@ -1,0 +1,21 @@
+# 音声ダウンロード用の公開エンドポイント。署名付き URL の host と一致させる必要がある。
+# 注意: この Ingress は ArgoCD（kigawa-net AppProject）の対象外 namespace にあるため手動で適用した。
+#       恒久化するには rook-ceph を管理しているアプリ側へ移す。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vorelis-s3-ingress
+  namespace: kigawa-system-rook-ceph
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: vorelis-s3.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rook-ceph-rgw-prometheus-store
+                port:
+                  number: 80

@@ -102,6 +102,15 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
    - 実際の確認はアプリ側の `docs/operations/first-connection.md` と
      `scripts/first-connection.sh` の手順に沿って行う
 
+## 手動で適用したリソース
+
+`kigawa-system-rook-ceph` は kigawa-net AppProject の対象外なので、次の 2 つは ArgoCD 管理外:
+
+- `docs/manual/vorelis-s3-ingress.yaml` — `vorelis-s3.kigawa.net` → Ceph RGW（署名付き URL 用の公開経路）
+- api Deployment の `VORELIS_S3_ENDPOINT=https://vorelis-s3.kigawa.net`
+
+恒久化するには AppProject に `kigawa-system-rook-ceph` を足すか、rook-ceph を管理しているアプリへ移す。
+
 ## 注意
 
 - **1 Bot = 1 VC**（Discord の制約）。複数 VC は Bot アカウントごとに別 Deployment と別トークンが必要。
