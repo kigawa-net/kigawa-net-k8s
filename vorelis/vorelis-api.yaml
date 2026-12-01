@@ -13,6 +13,8 @@ spec:
       labels:
         app: vorelis-api
     spec:
+      # 終了時にエンドポイントから外れるのを待つ（ローリング中の 502 対策）。
+      terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -22,13 +24,17 @@ spec:
       containers:
         - name: api
           # CI（.github/workflows/release.yml）が main のたびに上書きする。固定したい場合はタグを SHA にする。
-          image: harbor.kigawa.net/library/vorelis-api:main
+          image: harbor.kigawa.net/library/vorelis-api:6db1980
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
             - name: metrics
               containerPort: 9101
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           envFrom:
             - configMapRef:
                 name: vorelis-config
@@ -54,6 +60,10 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: vorelis-s3, key: secret-key }
+            # 署名付き URL はブラウザから到達できる公開エンドポイントで作る（内部 DNS だと
+            # Mixed Content と名前解決不能で再生できない）。worker/bot は内部のまま。
+            - name: VORELIS_S3_ENDPOINT
+              value: https://vorelis-s3.kigawa.net
           # 起動時に Flyway が 10 マイグレーションを流す。rook-ceph-rbd が遅く数分かかることがあるため、
           # startupProbe で最大 10 分待つ（liveness はその後に始まる）。
           startupProbe:

@@ -22,12 +22,11 @@ data:
   VORELIS_METRICS_PORT: "9101"
 
   # Bot（初期 0 レプリカ。1 に上げる前に実値へ）
-  VORELIS_GUILD_ID: "927918274786775080"
   # 既定 VC は空でよい。`/record start` は実行者の参加 VC を使う（Bot 側で解決）。
-  VORELIS_CHANNEL_ID: ""
 
   # 録音
   VORELIS_SEGMENT_SECONDS: "60"
+  VORELIS_CONSENT_DEFAULT: "granted"
   VORELIS_SPOOL_DIR: /app/spool
   VORELIS_GAP_MIN_MILLIS: "100"
   VORELIS_RECONNECT_ATTEMPTS: "10"
@@ -39,5 +38,13 @@ data:
   VORELIS_RETENTION_SWEEP_SECONDS: "3600"
 
   # 任意機能（外部 STT / LLM / Webhook を用意したら有効化する）
-  VORELIS_STT_ENABLED: "false"
-  VORELIS_SUMMARY_ENABLED: "false"
+  VORELIS_STT_ENABLED: "true"
+  VORELIS_STT_BASE_URL: http://vorelis-stt:8000/v1
+  VORELIS_STT_MODEL: Systran/faster-whisper-small
+  VORELIS_STT_LANGUAGE: ja
+  # CPU 推論は遅いので長めに待つ。
+  VORELIS_STT_TIMEOUT_SECONDS: "1800"
+  VORELIS_SUMMARY_ENABLED: "true"
+  VORELIS_LLM_BASE_URL: http://litellm-service.kigawa-net-llm-proxy.svc/v1
+  VORELIS_LLM_MODEL: production-llm
+  VORELIS_LLM_TIMEOUT_SECONDS: "600"

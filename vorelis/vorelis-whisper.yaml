@@ -1,0 +1,94 @@
+# 文字起こし用の faster-whisper サーバー（OpenAI 互換）。
+# OpenAI の API キーでは whisper が使えないため、クラスタ内で動かす。
+# 起動時にモデルをダウンロードする（初回のみ、数分）。CPU 推論（int8）。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vorelis-whisper-cache
+  namespace: kigawa-net-vorelis
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vorelis-whisper
+  namespace: kigawa-net-vorelis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vorelis-whisper
+  template:
+    metadata:
+      labels:
+        app: vorelis-whisper
+    spec:
+      securityContext:
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: whisper
+          image: fedirz/faster-whisper-server:0.6.0-rc.3-cpu
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: WHISPER__MODEL
+              value: Systran/faster-whisper-small
+            - name: WHISPER__COMPUTE_TYPE
+              value: int8
+            - name: WHISPER__DEVICE
+              value: cpu
+            - name: WHISPER__LANGUAGE
+              value: ja
+            - name: WHISPER__NUM_WORKERS
+              value: "1"
+            - name: HF_HOME
+              value: /cache
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "3Gi"
+              cpu: "2"
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: vorelis-whisper-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vorelis-whisper
+  namespace: kigawa-net-vorelis
+spec:
+  selector:
+    app: vorelis-whisper
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+  type: ClusterIP
