@@ -3,6 +3,7 @@ kind: Deployment
 metadata:
   name: vorelis-api
   namespace: kigawa-net-vorelis
+spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
