@@ -52,7 +52,8 @@ spec:
   passwordSecretKeyRef:
     name: vorelis-db
     key: pass
-  maxUserConnections: 50
+  # 再起動を繰り返すと切断済みの接続が wait_timeout まで残り、50 では尽きる（2026-12-01/02）。
+  maxUserConnections: 200
 ---
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: Grant
