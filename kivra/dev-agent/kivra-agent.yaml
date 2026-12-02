@@ -62,7 +62,7 @@ spec:
               mountPath: /work
       containers:
         - name: kivra-agent
-          image: harbor.kigawa.net/library/kivra-agent:main-a6c018528a49f1e3084b0ec555d4d46c7de8fc66
+          image: harbor.kigawa.net/library/kivra-agent:main-665531e1e1d5e8c9d2c8c0b998f3d0c6c3653566
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -70,6 +70,9 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
+            # 失敗した試行の作業ディレクトリと CLI の出力を残す（既定は残さない）。診断が終わったら外す。
+            - name: KIVRA_AGENT_DEBUG_KEEP
+              value: "1"
             - name: KIVRA_AGENT_BACKEND
               value: "k8s"
             # Job を作る namespace(PodSecurity restricted、default-deny + プロキシだけの egress。agent の RBAC はこの namespace の Role だけ)。
