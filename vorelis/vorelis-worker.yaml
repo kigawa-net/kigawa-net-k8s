@@ -14,7 +14,7 @@ spec:
         app: vorelis-worker
       annotations:
         # configMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
-        vorelis.kigawa.net/config-revision: "2"
+        vorelis.kigawa.net/config-revision: "3"
     spec:
       securityContext:
         runAsNonRoot: true
