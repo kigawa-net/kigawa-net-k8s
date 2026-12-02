@@ -5,7 +5,7 @@ metadata:
   namespace: kigawa-net-vorelis
 data:
   # DB（MariaDB operator が作る Service 名 = CR 名）
-  VORELIS_DB_HOST: vorelis-db-repl-primary
+  VORELIS_DB_HOST: vorelis-db
   VORELIS_DB_PORT: "3306"
   VORELIS_DB_NAME: vorelis
   VORELIS_DB_USER: vorelis
