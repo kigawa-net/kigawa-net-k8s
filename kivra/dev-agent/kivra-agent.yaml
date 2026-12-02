@@ -71,8 +71,6 @@ spec:
               drop: ["ALL"]
           env:
             # 失敗した試行の作業ディレクトリと CLI の出力を残す（既定は残さない）。診断が終わったら外す。
-            - name: KIVRA_AGENT_DEBUG_KEEP
-              value: "1"
             - name: KIVRA_AGENT_BACKEND
               value: "k8s"
             # Job を作る namespace(PodSecurity restricted、default-deny + プロキシだけの egress。agent の RBAC はこの namespace の Role だけ)。
