@@ -25,6 +25,18 @@ data:
           stream_timeout: 28800
           # 上流 SDK 内の即時再試行を止め、間隔を空ける再試行は Router に任せる。
           max_retries: 0
+      - model_name: nexyra
+        litellm_params:
+          model: openai/nexyra
+          api_base: http://nexyra-service.kigawa-net-nexyra.svc.cluster.local:80/v1
+          # nexyra は認証なし（クラスタ内のみ）。LiteLLM 側はダミーキーでよい。
+          api_key: unused
+          timeout: 120
+          stream_timeout: 120
+          max_retries: 0
+        model_info:
+          # /v1/completions のみ実装しているため、テキスト補完モデルとして扱う。
+          mode: completion
       - model_name: gpt-4o
         litellm_params:
           model: gpt-4o
