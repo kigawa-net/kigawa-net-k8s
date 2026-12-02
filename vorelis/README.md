@@ -16,7 +16,8 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | `vorelis-secrets-bws.yaml` | Bitwarden SM から Secret へ同期（DB / アプリ / S3） |
 | `vorelis-api.yaml` + `-svc` | 管理 API（2 レプリカ） |
 | `vorelis-worker.yaml` | ジョブ実行（1 レプリカ、ffmpeg 同梱） |
-| `vorelis-bot.yaml` | 録音 bot（**初期 0 レプリカ**） |
+| `vorelis-bot.yaml` | 録音 bot 1（Bot アカウント 1） |
+| `vorelis-bot-2.yaml` | 2 つ目の録音 bot（複数 VC 用、初期 0 レプリカ） |
 | `vorelis-web.yaml` + `-svc` | Web UI（nginx、`/api` を api へプロキシ） |
 | `vorelis-ingress.yaml` | `vorelis.kigawa.net` → web |
 | `vorelis-pdb.yaml` | API/Web の PodDisruptionBudget（minAvailable 1） |
@@ -104,9 +105,35 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
    - 実際の確認はアプリ側の `docs/operations/first-connection.md` と
      `scripts/first-connection.sh` の手順に沿って行う
 
+## 複数 VC（Bot アカウントを増やす）
+
+**1 Bot アカウント = 1 VC**（Discord の制約、[ADR 0035](https://github.com/kigawa-net/vorelis/blob/main/docs/adr/0035-multi-vc-leases.md)）。
+同じ Guild の複数 VC を同時に録音するには、Bot アカウントごとに Deployment を分ける。
+
+2 つ目用に `vorelis-bot-2.yaml` を用意してある（`replicas: 0`）。有効化する手順:
+
+1. Bitwarden の `infra` プロジェクトに 2 つ目の Bot トークンを作成する。
+2. `vorelis-secrets-bws.yaml` の `vorelis-app` の map で、`bot-token-2` のコメントを外して
+   `bwSecretId` を実値に置き換える。ArgoCD が同期すると Secret `vorelis-app` に `bot-token-2` が入る。
+3. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
+4. 既定 VC を固定するなら `vorelis-bot-2.yaml` の `VORELIS_CHANNEL_ID` を実値にする。
+   空のままなら `/record start` を実行した人の VC、または自動録音ポリシーに従う。
+5. `kubectl -n kigawa-net-vorelis scale deploy/vorelis-bot-2 --replicas=1`（マニフェストの `replicas` も 1 にする）。
+
+3 つ目以降は `vorelis-bot-2.yaml` をコピーし、次を変える:
+
+- `metadata.name` / `spec.selector.matchLabels.app` / Pod の `app` ラベル（例: `vorelis-bot-3`）
+- `VORELIS_TOKEN` の secretKeyRef（例: `bot-token-3`）
+- `VORELIS_INSTANCE_ID`（例: `vorelis-bot-3`）
+- `VORELIS_CHANNEL_ID`
+
+`vorelis.kigawa.net/role: bot` ラベルを付けた Pod は、Service `vorelis-bot` と ServiceMonitor
+`vorelis-bot` がまとめてスクレイプする。DB の `recording_leases` がチャンネル単位で二重録音を防ぐが、
+同じトークンを複数 Deployment に設定しないこと。
+
 ## 注意
 
-- **1 Bot = 1 VC**（Discord の制約）。複数 VC は Bot アカウントごとに別 Deployment と別トークンが必要。
+- **1 Bot = 1 VC**（Discord の制約）。複数 VC は上の「複数 VC」の手順で Deployment とトークンを分ける。
 - bot と worker は**同じスプール**を見る必要がある（RWX PVC）。RWO しか使えない場合は同一ノードに固定する。
 - `/metrics` は Ingress に載せない（クラスタ内スクレイプ専用、トークン必須）。
 - 保持期間（`VORELIS_RETENTION_DAYS`）は既定 0（無効）。有効化すると録音が自動削除される。
