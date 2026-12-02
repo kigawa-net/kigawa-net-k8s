@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: harbor.kigawa.net/library/vorelis-web:e19cf3c275df5c0055b7cbd3790bd3deab9a12dc
+          image: harbor.kigawa.net/library/vorelis-web:6aef485afb95d0d1cb57125270f05bc3ec0089ff
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
