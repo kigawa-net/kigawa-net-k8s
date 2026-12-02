@@ -37,6 +37,10 @@ spec:
             - name: VORELIS_METRICS_TOKEN
               valueFrom:
                 secretKeyRef: { name: vorelis-app, key: metrics-token }
+            # LiteLLM の仮想キー。無いと 401 (No api key passed in) で議事録が失敗する
+            - name: VORELIS_LLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: litellm-api-key }
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef: { name: vorelis-s3, key: access-key }
