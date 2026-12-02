@@ -121,3 +121,30 @@ spec:
             annotations:
               summary: Vorelis のメトリクスが取得できていない
               description: スクレイプ設定・トークン（VORELIS_METRICS_TOKEN）・ポートを確認する（ADR 0015）。
+
+      # 2026-12-02 に断続的な 502 が発生した。原因はローリング更新中の
+      # api/web のエンドポイント枯渇だった。外形監視とエンドポイント数で早期検知する。
+      - name: vorelis-availability
+        rules:
+          - alert: VorelisHealthCheckFailed
+            expr: |
+              probe_success{job="vorelis-health"} == 0
+              or
+              absent(probe_success{job="vorelis-health"})
+            for: 3m
+            labels:
+              severity: critical
+            annotations:
+              summary: vorelis.kigawa.net のヘルスチェックが失敗している
+              description: https://vorelis.kigawa.net/healthz への外形チェックが 3 分以上失敗している。web/api の Pod・エンドポイント・Ingress・TLS を確認する。
+
+          - alert: VorelisEndpointsEmpty
+            expr: |
+              kube_endpoint_address_available{namespace="kigawa-net-vorelis",endpoint=~"vorelis-(api|web)"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: vorelis の {{ $labels.endpoint }} にエンドポイントが無い
+              description: Ready な Pod が 1 分以上 0。HAProxy Ingress は 502/503 を返す。Pod の状態・イメージ取得・Readiness を確認する。
+

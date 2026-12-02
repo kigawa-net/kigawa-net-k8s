@@ -1,0 +1,25 @@
+# vorelis.kigawa.net の外形監視。
+# /healthz は web(nginx) が api へ中継するため、Cloudflare → ionos → HAProxy Ingress
+# → web → api の全経路を 30 秒ごとに確認できる。2026-12-02 の 502 は api/web の
+# エンドポイント枯渇が原因だったので、外形から早期に検知する。
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: vorelis-health
+  namespace: kigawa-net-vorelis
+  labels:
+    release: prometheus-helm
+spec:
+  jobName: vorelis-health
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.prometheus.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://vorelis.kigawa.net/healthz
+      labels:
+        service: vorelis
+        endpoint: public
