@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: harbor.kigawa.net/library/vorelis-worker:44bceea3c04638006d2f3a34ce0479a87f8d8cf6
+          image: harbor.kigawa.net/library/vorelis-worker:ce6c0e395a264328b2ecd53625314fc2ca769d59
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
@@ -34,6 +34,9 @@ spec:
             - configMapRef:
                 name: vorelis-config
           env:
+            # 既定はコンテナ limit の 25% しかヒープに使わない。ミックスのピークに合わせる。
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=75"
             - name: VORELIS_DB_PASSWORD
               valueFrom:
                 secretKeyRef: { name: vorelis-db, key: pass }
@@ -55,11 +58,12 @@ spec:
               mountPath: /app/spool
           resources:
             requests:
-              memory: "512Mi"
+              memory: "1Gi"
               cpu: "200m"
             limits:
-              # ミックスで ffmpeg を動かすため、API より多めに取る
-              memory: "2Gi"
+              # ミックスは長い録音だと PCM と Ogg でメモリを使う。
+              # 256 MiB 超はディスクに退避するが、上限には余裕を持たせる。
+              memory: "6Gi"
               cpu: "2"
           securityContext:
             allowPrivilegeEscalation: false
