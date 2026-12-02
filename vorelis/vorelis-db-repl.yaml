@@ -1,0 +1,61 @@
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: vorelis-db-repl
+  namespace: kigawa-net-vorelis
+spec:
+  image: mariadb:11
+  replicas: 3
+  database: vorelis
+  username: vorelis
+  passwordSecretKeyRef:
+    name: vorelis-db
+    key: pass
+  rootPasswordSecretKeyRef:
+    name: vorelis-db
+    key: root-pass
+  replication:
+    enabled: true
+    gtidStrictMode: true
+    semiSyncEnabled: false
+    syncBinlog: 1
+    primary:
+      autoFailover: true
+      autoFailoverDelay: 10s
+    replica:
+      gtid: CurrentPos
+      connectionRetrySeconds: 10
+      maxLagSeconds: 600
+  # RBD の初回 InnoDB 初期化に 10 分以上かかるため、既定の 3 回 (約 30 秒) では
+  # 初期化中に kill されて datadir が壊れる。2026-12-02 に実際に発生。
+  startupProbe:
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 360
+  livenessProbe:
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 10
+  storage:
+    size: 2Gi
+    storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "200m"
+    limits:
+      memory: "2Gi"
+      cpu: "1"
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["mariadb"]
+              - key: app.kubernetes.io/instance
+                operator: In
+                values: ["vorelis-db-repl"]
