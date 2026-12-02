@@ -4,6 +4,14 @@ metadata:
   name: vorelis-web
   namespace: kigawa-net-vorelis
 spec:
+  # 更新中にエンドポイントを絶やさない（502 防止）。
+  # 新しい Pod が Ready になるまで古い Pod を止めない。
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  minReadySeconds: 15
   replicas: 2
   selector:
     matchLabels:
@@ -13,6 +21,7 @@ spec:
       labels:
         app: vorelis-web
     spec:
+      terminationGracePeriodSeconds: 30
       securityContext:
         seccompProfile:
           type: RuntimeDefault
@@ -29,6 +38,11 @@ spec:
               value: vorelis-api:8080
             - name: VORELIS_WEB_CONNECT_SRC
               value: https://vorelis.kigawa.net
+          # 終了通知から実際に停止するまで待ち、エンドポイントから外れる猶予を作る。
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           readinessProbe:
             httpGet: { path: /index.html, port: http }
             initialDelaySeconds: 3

@@ -4,6 +4,14 @@ metadata:
   name: vorelis-api
   namespace: kigawa-net-vorelis
 spec:
+  # 更新中にエンドポイントを絶やさない（502 防止）。
+  # 新しい Pod が Ready になるまで古い Pod を止めない。
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  minReadySeconds: 15
   replicas: 2
   selector:
     matchLabels:
@@ -16,6 +24,7 @@ spec:
         # configMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
         vorelis.kigawa.net/config-revision: "4"
     spec:
+      terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -32,6 +41,11 @@ spec:
               containerPort: 8080
             - name: metrics
               containerPort: 9101
+          # 終了通知から実際に停止するまで待ち、エンドポイントから外れる猶予を作る。
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           envFrom:
             - configMapRef:
                 name: vorelis-config
