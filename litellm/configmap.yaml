@@ -33,8 +33,10 @@ data:
           timeout: 120
           stream_timeout: 120
           max_retries: 0
+          # /v1/responses は nexyra に無いため、chat/completions へブリッジする。
+          use_chat_completions_api: true
         model_info:
-          # /v1/completions のみ実装しているため、テキスト補完モデルとして扱う。
+          # テキスト補完モデルとして扱う（nexyra は chat も /completions も受ける）。
           mode: completion
       - model_name: gpt-4o
         litellm_params:
