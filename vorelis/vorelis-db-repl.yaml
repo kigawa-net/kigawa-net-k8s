@@ -29,6 +29,13 @@ spec:
       gtid: CurrentPos
       connectionRetrySeconds: 10
       maxLagSeconds: 600
+      # scale-out / 障害復旧時にレプリカのデータを用意する方法。
+      # 無いと 2→3 への scale-out が ScaleOutError で止まる（2026-12-02 実測）。
+      bootstrapFrom:
+        physicalBackupTemplateRef:
+          name: vorelis-db-repl-bootstrap-tpl
+      recovery:
+        enabled: true
   # RBD の初回 InnoDB 初期化に 10 分以上かかるため、既定の 3 回 (約 30 秒) では
   # 初期化中に kill されて datadir が壊れる。2026-12-02 に実際に発生。
   startupProbe:

@@ -1,0 +1,27 @@
+# レプリカの scale-out / 自動復旧に使う PhysicalBackup のテンプレート。
+# schedule.suspend=true のため定期実行はしない（operator が必要時に複製して使う）。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PhysicalBackup
+metadata:
+  name: vorelis-db-repl-bootstrap-tpl
+  namespace: kigawa-net-vorelis
+spec:
+  mariaDbRef:
+    name: vorelis-db-repl
+    waitForIt: false
+  schedule:
+    suspend: true
+  target: PreferReplica
+  timeout: 30m
+  storage:
+    s3:
+      bucket: vorelis-backups
+      prefix: db/repl-bootstrap
+      endpoint: http://rook-ceph-rgw-prometheus-store.kigawa-system-rook-ceph.svc.cluster.local:80
+      region: us-east-1
+      accessKeyIdSecretKeyRef:
+        name: vorelis-s3
+        key: access-key
+      secretAccessKeySecretKeyRef:
+        name: vorelis-s3
+        key: secret-key
