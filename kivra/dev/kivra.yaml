@@ -195,9 +195,6 @@ spec:
             # 必要な image: kivra#623 以降(auto-requeue)。
             - name: KIVRA_SELFDEV_AUTOPILOT_AUTO_REQUEUE_DEPENDENCY
               value: "true"
-            # 診断のため、もう 1 回だけ自動再投入を許す（既定は 2 = 1 回）。原因が分かったら行ごと外す。
-            - name: KIVRA_SELFDEV_AUTOPILOT_AUTO_REQUEUE_MAX_ATTEMPTS
-              value: "4"
             # 診断のため、自動再投入の上限を 3 にする（既定は 2）。1 回だけ余分に走らせて CLI の失敗を捕まえる。
             # 自己開発 PR の基点の追従(kivra#276、kivra#279)。レビュー待ちの PR が main に対して behind のとき、kivra-gh が update-branch で追従する。
             # 追従の後の新しい head は、親が「旧 head と main 先頭」の 2 つ、PR 自身の差分が前後で同一、のときだけ記録し直す(満たさなければ、人に残す)。
