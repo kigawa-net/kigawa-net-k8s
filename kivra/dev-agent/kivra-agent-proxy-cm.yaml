@@ -23,3 +23,7 @@ data:
   # 名前付きアカウント(kivra#601、ADR 0010 追補 9)。上の 4 ID は「アカウント未指定」の既定として残す。
   # このファイルを消すと、名前付き経路(/anthropic/<id>)は 403 になり、既定の経路はそのまま動く。
   KIVRA_PROXY_WIF_ACCOUNTS_FILE: "/etc/kivra-agent-proxy/accounts/accounts.json"
+  # 運用者が kivra の設定画面で登録したアカウントを、proxy が 60 秒ごとに取り直す(ADR 0010 追補 9 の追補)。
+  # 上のファイルのアカウントと併合する(同じ id は kivra 側が優先)。取得に失敗したときは、直前の内容を保つ。
+  # 認証は proxy の Keycloak クライアント(kivra-agent)の JWT。kivra 側の agent API と同じクライアント。
+  KIVRA_PROXY_KIVRA_URL: "https://kivra-dev.kigawa.net"
