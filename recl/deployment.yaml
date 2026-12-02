@@ -15,11 +15,18 @@ spec:
       labels:
         app: recl
     spec:
+      securityContext:
+        # The image runs as uid 10001; the Fortis data volume must be group-writable.
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: recl-data
       containers:
         - name: recl
           image: harbor.kigawa.net/library/recl:050e131f72dd6eb14d8a2f979236b9b2e687018a
@@ -30,6 +37,8 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: data
+              mountPath: /var/lib/recl
           env:
             - name: PORT
               value: "8080"
@@ -43,8 +52,11 @@ spec:
               value: "kigawa-net"
             - name: RECL_PUBLIC_URL
               value: "https://recl.kigawa.net"
-            - name: RECL_MCP_ALLOW_EPHEMERAL
-              value: "1"
+            # Single embedded Fortis node; replicas must stay 1 (writer lock).
+            - name: RECL_STORAGE
+              value: "fortis"
+            - name: RECL_FORTIS_DIR
+              value: "/var/lib/recl/fortis"
           livenessProbe:
             httpGet:
               path: /health
