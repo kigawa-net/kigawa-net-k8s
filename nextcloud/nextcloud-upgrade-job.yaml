@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: nextcloud-upgrade-33-0-6
+  name: nextcloud-upgrade-34-0-6
   namespace: kigawa-net-nextcloud
 spec:
   ttlSecondsAfterFinished: 86400
