@@ -148,3 +148,31 @@ spec:
               summary: vorelis の {{ $labels.endpoint }} にエンドポイントが無い
               description: Ready な Pod が 1 分以上 0。HAProxy Ingress は 502/503 を返す。Pod の状態・イメージ取得・Readiness を確認する。
 
+      # アプリのメトリクスに出ない障害（OOMKilled・liveness 失敗による再起動）を拾う。
+      # 2026-12-02、STT が 40 分の音声を 1 リクエストで処理して OOMKilled された。
+      - name: vorelis-runtime
+        rules:
+          - alert: VorelisContainerRestarted
+            expr: |
+              increase(kube_pod_container_status_restarts_total{namespace="kigawa-net-vorelis"}[15m]) > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: vorelis の {{ $labels.pod }} / {{ $labels.container }} が再起動した
+              description: 15 分以内に再起動した。kubectl describe pod の Last State を見て、OOMKilled か liveness 失敗かを確認する。
+
+          - alert: VorelisWorkerMemoryHigh
+            expr: |
+              max by (pod, container) (
+                container_memory_working_set_bytes{namespace="kigawa-net-vorelis",pod=~"vorelis-worker-.*",container="worker"}
+              )
+                / max by (pod, container) (
+                  kube_pod_container_resource_limits{namespace="kigawa-net-vorelis",pod=~"vorelis-worker-.*",container="worker",resource="memory"}
+                ) > 0.85
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: ワーカーのメモリ使用率が 85% を超えている
+              description: ミックスのピークで OOM に近づいている。長い録音の処理状況と上限（6Gi）を確認する。
