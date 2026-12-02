@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: nexyra
-          image: harbor.kigawa.net/private/nexyra:main-df9dc2a
+          image: harbor.kigawa.net/private/nexyra:main-82e2b58
           imagePullPolicy: IfNotPresent
           args:
             - serve
