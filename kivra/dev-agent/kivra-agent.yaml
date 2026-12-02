@@ -81,7 +81,7 @@ spec:
             # Job の Pod のイメージ(許可は 1 件)。CI(cd.yml の build-agent)が push する kivra-agent-runtime。タグは agent と同じコミットに合わせる。
             # 失敗した attempt の作業ディレクトリとログを残す（診断用。容量に注意）。
             - name: KIVRA_AGENT_K8S_IMAGE
-              value: "harbor.kigawa.net/library/kivra-agent-runtime:main-6550d56526c862b3267cf992e2f1ce4a665b883a"
+              value: "harbor.kigawa.net/library/kivra-agent-runtime:main-665531e1e1d5e8c9d2c8c0b998f3d0c6c3653566"
             # Job の Pod の外向きの唯一の出口(egress プロキシ)。
             - name: KIVRA_AGENT_K8S_PROXY_URL
               value: "http://kivra-agent-proxy-svc.kigawa-net-kivra-dev-agent.svc:8080"
