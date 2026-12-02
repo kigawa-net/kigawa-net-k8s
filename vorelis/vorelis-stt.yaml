@@ -1,0 +1,89 @@
+# 自前の faster-whisper（Speaches）。OpenAI 互換の /v1/audio/transcriptions を提供する。
+# 音声は外部に送らない。CPU 推論なので遅いが、文字起こしは非同期ジョブで処理する。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vorelis-stt-models
+  namespace: kigawa-net-vorelis
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 8Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vorelis-stt
+  namespace: kigawa-net-vorelis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vorelis-stt
+  template:
+    metadata:
+      labels:
+        app: vorelis-stt
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: speaches
+          image: ghcr.io/speaches-ai/speaches:latest-cpu
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: WHISPER__INFERENCE_DEVICE
+              value: cpu
+            - name: WHISPER__COMPUTE_TYPE
+              value: int8
+            # 起動時にモデルを取得（初回のみダウンロード。8Gi の PVC に残る）
+            - name: PRELOAD_MODELS
+              value: '["Systran/faster-whisper-small"]'
+            - name: ENABLE_UI
+              value: "false"
+            - name: HF_HUB_CACHE
+              value: /models
+          volumeMounts:
+            - name: models
+              mountPath: /models
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "4Gi"
+              cpu: "4"
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: vorelis-stt-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vorelis-stt
+  namespace: kigawa-net-vorelis
+spec:
+  selector:
+    app: vorelis-stt
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
