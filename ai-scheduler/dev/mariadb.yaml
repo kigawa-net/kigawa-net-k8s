@@ -38,8 +38,9 @@ spec:
       memory: "256Mi"
       cpu: "100m"
     limits:
-      memory: "512Mi"
-      cpu: "500m"
+      # 2026-12-02: 500m では CPUThrottlingHigh (36-43%) が続いていた
+      memory: 1Gi
+      cpu: "1"
 ---
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: Database
