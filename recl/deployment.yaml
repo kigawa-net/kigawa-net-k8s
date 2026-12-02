@@ -22,7 +22,7 @@ spec:
           emptyDir: {}
       containers:
         - name: recl
-          image: harbor.kigawa.net/library/recl:0581f6a4c494fe33c2bc8d4f4fb1305d07adab9c
+          image: harbor.kigawa.net/library/recl:050e131f72dd6eb14d8a2f979236b9b2e687018a
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
