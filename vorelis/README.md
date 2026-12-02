@@ -8,7 +8,9 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | リソース | 内容 |
 |---|---|
 | `ns.yaml` | Namespace `kigawa-net-vorelis` |
-| `vorelis-db.yaml` | MariaDB（operator）+ Database / User / Grant |
+| `vorelis-db-repl.yaml` | MariaDB 非同期レプリケーション（primary + replica 2、operator） |
+| `vorelis-db-repl-user.yaml` | アプリ用 DB ユーザー（接続上限 200） |
+| `vorelis-db-repl-backup-tpl.yaml` | レプリカ bootstrap/restore 用 PhysicalBackup テンプレート |
 | `vorelis-spool-pvc.yaml` | bot と worker が共有するスプール（RWX, rook-cephfs 20Gi） |
 | `vorelis-config-cm.yaml` | 非秘密の環境変数 |
 | `vorelis-secrets-bws.yaml` | Bitwarden SM から Secret へ同期（DB / アプリ / S3） |
