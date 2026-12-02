@@ -47,4 +47,6 @@ data:
   VORELIS_SUMMARY_ENABLED: "true"
   VORELIS_LLM_BASE_URL: http://litellm-service.kigawa-net-llm-proxy.svc/v1
   VORELIS_LLM_MODEL: production-llm
-  VORELIS_LLM_TIMEOUT_SECONDS: "600"
+  # litellm の上流 (llama.cpp) は全スロットが埋まると FIFO で待たせる。
+  # 混雑時に 600 秒で打ち切ると、再試行で同じ生成をやり直して待ちを伸ばすため 30 分まで待つ。
+  VORELIS_LLM_TIMEOUT_SECONDS: "1800"
