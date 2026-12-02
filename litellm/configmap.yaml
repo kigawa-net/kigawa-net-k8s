@@ -12,15 +12,14 @@ data:
           api_base: http://vllm-openai-service.kigawa-net-llm.svc.cluster.local/v1
           # 並列数の制限(max_parallel_requests)は、つけない。つけると、超えた要求は 429 で拒否され、
           # 再試行(約 7.5 秒間隔)で待つことになり、到着順にならない(順番が入れ替わり、待ちが長くなる人が出る)。
-          # 全要求を、そのまま llama.cpp に渡す。llama.cpp は、全スロット(-np)がふさがっていると、
-          # 要求を、**到着順(FIFO)**に待たせて、1 つずつ処理する(手元の llama.cpp で、4 同時の要求が、
-          # 到着順に完了することを確認済み)。実行中の数は、-np で決まるので、GPU・メモリへの負荷は、増えない。
+          # 全要求を、そのまま vLLM に渡す。vLLM は continuous batching で要求を束ねて処理し、
+          # 同時実行数は --max-num-seqs(4)で抑えるので、GPU・メモリへの負荷は、増えない。
           # LiteLLM より手前の ingress・oauth2-proxy・リレー・OpenCode に短いタイムアウトがあると、先に接続が切れる。
           api_key: os.environ/VLLM_API_KEY
           # litellm_settings.request_timeout はデプロイメント単位の timeout に反映されず、ログ上は
           # "Deployment Info: request_timeout: None / timeout: None / stream_timeout: None" になっている。
           # その状態で「Timeout on reading data from socket」(APITimeoutError)が多発しているため、ここで明示する。
-          # llama.cpp の順番待ちで最初のバイトが来ない時間を見込み、通常応答とストリームの両方で最大 8 時間待つ。
+          # vLLM のキューイングで最初のバイトが来ない時間を見込み、通常応答とストリームの両方で最大 8 時間待つ。
           timeout: 28800
           stream_timeout: 28800
           # 上流 SDK 内の即時再試行を止め、間隔を空ける再試行は Router に任せる。
@@ -55,8 +54,8 @@ data:
 
     litellm_settings:
       drop_params: true
-      # 上流(llama.cpp)は、全スロットがふさがっていると要求を順番待ちにする。遅い応答(思考ありの長い生成。1 件で平均約 2 分、最大約 6 分)の順番待ちが重なると、
-      # モデル固有のタイムアウトを指定していない場合の既定値は 21600 秒(6 時間)。
+      # 上流(vLLM)は、同時実行数を超えた要求をキューイングする。遅い応答(長い生成。1 件で平均約 2 分、最大約 6 分)の
+      # 順番待ちが重なると、モデル固有のタイムアウトを指定していない場合の既定値は 21600 秒(6 時間)。
       request_timeout: 21600
 
     router_settings:
@@ -67,7 +66,7 @@ data:
       retry_policy:
         TimeoutErrorRetries: 0
         InternalServerErrorRetries: 30
-        # production-llm の順番待ちは、llama.cpp のキューが担う(上の model_list の説明)ので、ここでの再試行は不要。
+        # production-llm の順番待ちは、vLLM のキューが担う(上の model_list の説明)ので、ここでの再試行は不要。
         # ただし、仮想キー単位の制限(max_parallel_requests、rpm_limit)に当たった 429 のために、再試行を残す
         # (約 7.5 秒間隔で、最大 70 回 = 約 9 分)。キーの制限は、セッション数より十分大きくしておくこと
         RateLimitErrorRetries: 70

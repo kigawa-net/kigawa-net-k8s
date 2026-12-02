@@ -1,0 +1,41 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: vllm-monitoring-rules
+  namespace: kigawa-net-llm
+  labels:
+    release: prometheus-helm
+spec:
+  groups:
+    - name: vllm-monitoring
+      rules:
+        - alert: VllmOpenaiServiceUnavailable
+          # どの検知条件でも同じアラートになるよう、系列ラベルを落としてまとめる。
+          expr: |
+            max(probe_success{namespace="kigawa-net-llm",job="vllm-openai-health",service="vllm-openai-service"}) == 0
+            or
+            max(kube_endpoint_address_available{namespace="kigawa-net-llm",job="kube-state-metrics",endpoint="vllm-openai-service"}) == 0
+            or
+            (
+              max(kube_deployment_status_replicas_ready{namespace="kigawa-net-llm",job="kube-state-metrics",deployment="vllm-serve"}) == 0
+              and
+              max(kube_deployment_spec_replicas{namespace="kigawa-net-llm",job="kube-state-metrics",deployment="vllm-serve"}) > 0
+              unless
+              (
+                max(probe_success{namespace="kigawa-net-llm",job="vllm-openai-health",service="vllm-openai-service"})
+                or
+                max(kube_endpoint_address_available{namespace="kigawa-net-llm",job="kube-state-metrics",endpoint="vllm-openai-service"})
+              )
+            )
+          for: 5m
+          labels:
+            severity: critical
+            namespace: kigawa-net-llm
+            service: vllm-openai-service
+          annotations:
+            summary: vllm-openai-service が利用できません
+            description: >-
+              クラスタ内の /health が失敗、または Ready な Endpoints アドレスが 0 件の状態が 5 分以上続いています。
+              両方の監視系列が欠けている場合は、稼働予定のバックエンド(vllm-serve)があり Ready レプリカが 0 件の状態を検知します。
+              kubectl -n kigawa-net-llm get endpointslice -l kubernetes.io/service-name=vllm-openai-service
+              でバックエンドを確認し、vllm-serve の Pod 状態とログを確認してください。
