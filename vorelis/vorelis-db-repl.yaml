@@ -20,6 +20,9 @@ spec:
     semiSyncEnabled: false
     syncBinlog: 1
     primary:
+      # 現 primary に合わせる。無いと既定 0 になり、ArgoCD の再適用で
+      # autoFailover 後の podIndex が 0 に戻され switchover ループする（2026-12-02 実測）
+      podIndex: 1
       autoFailover: true
       autoFailoverDelay: 10s
     replica:
