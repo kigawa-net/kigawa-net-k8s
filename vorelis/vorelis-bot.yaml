@@ -22,6 +22,18 @@ spec:
         # configMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
         vorelis.kigawa.net/config-revision: "3"
     spec:
+      # k8s-worker5 はメモリ使用率が高く（空き 15% 前後）、kubelet が数時間おきに
+      # NotReady になる。bot は 1 レプリカで録音セッションを持つため、可能なら
+      # 別ノードに置く（ソフト制約なので他に余裕が無ければ worker5 でも動く）。
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["k8s-worker5"]
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
