@@ -21,6 +21,16 @@ spec:
       labels:
         app: vorelis-web
     spec:
+      # レプリカが同じノードに偏ると、そのノードが NotReady になった瞬間に
+      # 全エンドポイントが消えて 502 になる（2026-12-02 に api が 2 つとも
+      # worker5 に載り、kubelet 停止で全滅した）。ソフトに分散させる。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: vorelis-web
       terminationGracePeriodSeconds: 30
       securityContext:
         seccompProfile:
