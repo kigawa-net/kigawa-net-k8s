@@ -111,3 +111,19 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
 - `/metrics` は Ingress に載せない（クラスタ内スクレイプ専用、トークン必須）。
 - 保持期間（`VORELIS_RETENTION_DAYS`）は既定 0（無効）。有効化すると録音が自動削除される。
 - DB のユーザーは Flyway 実行のため DDL 権限を持つ。分離するなら migrator ユーザーを追加する。
+
+## 障害時の見方（2026-12-02 の 502 から）
+
+- **502 が出たら、まず `kubectl -n kigawa-net-vorelis get endpoints vorelis-api`。**
+  空なら Pod が Ready でないか、配置が偏ってノードごと落ちている。
+- api / web は `topologySpreadConstraints`（`ScheduleAnyway`）でノードに分散させている。
+  **`DoNotSchedule` に変えないこと**。maxSurge の追加 Pod が置けずローリングが止まる。
+- レプリカ DB のアプリユーザーは `vorelis-db-repl-user`（`maxUserConnections: 200`）。
+  ad-hoc に `User` を作ると既定 20 になり、api のローリング更新で新 Pod が
+  `PoolInitializationException` で CrashLoop する（api×2 + worker + bot で 20 を使い切るため）。
+  確認は `kubectl -n kigawa-net-vorelis get user.k8s.mariadb.com` の MAXCONNS。
+- `k8s-worker5` はメモリ空きが 15% 前後で kubelet が数時間おきに NotReady になる。
+  bot は 1 レプリカで録音を持つため nodeAffinity で worker5 を避けている。
+- 監視: Probe `vorelis-health`（`/healthz` を 30 秒ごと）と
+  `VorelisHealthCheckFailed` / `VorelisEndpointsEmpty` アラート、
+  Grafana ダッシュボード `vorelis-overview`。
