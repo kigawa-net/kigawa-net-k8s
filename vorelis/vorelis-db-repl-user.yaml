@@ -1,0 +1,18 @@
+# アプリ用の DB ユーザー（レプリカクラスタ側）。
+# ad-hoc で作られていたため maxUserConnections が 20 のままで、2026-12-02 の
+# ローリング更新時に新しい api Pod が接続できず CrashLoopBackOff になった。
+# アプリは api x2 + worker + bot がそれぞれプールを持つため 20 では足りない。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: vorelis-db-repl-user
+  namespace: kigawa-net-vorelis
+spec:
+  mariaDbRef:
+    name: vorelis-db-repl
+  name: vorelis
+  host: "%"
+  maxUserConnections: 200
+  passwordSecretKeyRef:
+    name: vorelis-db
+    key: pass
