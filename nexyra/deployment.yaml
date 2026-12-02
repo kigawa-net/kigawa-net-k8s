@@ -17,6 +17,23 @@ spec:
     spec:
       imagePullSecrets:
         - name: harbor-registry
+      initContainers:
+        - name: model
+          image: curlimages/curl:8.10.1
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              mkdir -p /models/nexyra
+              base=https://raw.githubusercontent.com/kigawa-net/nexyra/3cfc0b3/deploy/model
+              for f in config model.ckpt tokenizer.bpe; do
+                curl -fsSL "$base/$f" -o "/models/nexyra/$f"
+              done
+              ls -l /models/nexyra
+          volumeMounts:
+            - name: models
+              mountPath: /models/nexyra
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -58,7 +75,13 @@ spec:
             limits:
               cpu: "1"
               memory: 512Mi
+          volumeMounts:
+            - name: models
+              mountPath: /models/nexyra
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+      volumes:
+        - name: models
+          emptyDir: {}
