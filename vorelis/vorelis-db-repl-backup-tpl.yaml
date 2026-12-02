@@ -17,7 +17,7 @@ spec:
     s3:
       bucket: vorelis-backups
       prefix: db/repl-bootstrap
-      endpoint: http://rook-ceph-rgw-prometheus-store.kigawa-system-rook-ceph.svc.cluster.local:80
+      endpoint: rook-ceph-rgw-prometheus-store.kigawa-system-rook-ceph.svc.cluster.local:80
       region: us-east-1
       accessKeyIdSecretKeyRef:
         name: vorelis-s3
