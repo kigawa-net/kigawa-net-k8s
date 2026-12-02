@@ -5,7 +5,7 @@ metadata:
   namespace: kigawa-net-vorelis
 spec:
   image: mariadb:11
-  replicas: 2
+  replicas: 3
   database: vorelis
   username: vorelis
   passwordSecretKeyRef:
