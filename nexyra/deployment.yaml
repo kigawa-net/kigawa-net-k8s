@@ -26,7 +26,7 @@ spec:
             - |
               set -eu
               mkdir -p /models/nexyra
-              base=https://raw.githubusercontent.com/kigawa-net/nexyra/3cfc0b3/deploy/model
+              base=https://raw.githubusercontent.com/kigawa-net/nexyra/9f5b682/deploy/model
               for f in config model.ckpt tokenizer.bpe; do
                 curl -fsSL "$base/$f" -o "/models/nexyra/$f"
               done
