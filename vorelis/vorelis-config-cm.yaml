@@ -44,6 +44,8 @@ data:
   VORELIS_STT_MODEL: Systran/faster-whisper-small
   VORELIS_STT_LANGUAGE: ja
   VORELIS_STT_TIMEOUT_SECONDS: "1800"
+  # 話者識別: トラックごとに STT を実行し、セグメントに user_id を付ける。
+  VORELIS_STT_PER_TRACK: "true"
   VORELIS_SUMMARY_ENABLED: "true"
   VORELIS_LLM_BASE_URL: http://litellm-service.kigawa-net-llm-proxy.svc/v1
   VORELIS_LLM_MODEL: production-llm
