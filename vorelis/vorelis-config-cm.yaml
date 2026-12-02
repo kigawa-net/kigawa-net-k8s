@@ -41,7 +41,7 @@ data:
   # 任意機能（外部 STT / LLM / Webhook を用意したら有効化する）
   VORELIS_STT_ENABLED: "true"
   VORELIS_STT_BASE_URL: http://vorelis-stt:8000/v1
-  VORELIS_STT_MODEL: Systran/faster-whisper-small
+  VORELIS_STT_MODEL: Systran/faster-whisper-medium
   VORELIS_STT_LANGUAGE: ja
   VORELIS_STT_TIMEOUT_SECONDS: "1800"
   VORELIS_SUMMARY_ENABLED: "true"
