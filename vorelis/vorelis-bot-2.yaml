@@ -2,15 +2,11 @@
 # Discord の制約で 1 Bot アカウントは 1 Guild につき 1 VC にしか接続できないため、VC ごとにアカウントを分ける。
 #
 # 有効化の手順:
-#   1. Bitwarden の infra プロジェクトに 2 つ目の Bot トークンを作り、vorelis-secrets-bws.yaml の
-#      vorelis-app に secretKeyName: bot-token-2 として追加する。
-#   2. operator の同期が終わり、Secret にキーが入ったことを確認する（先に scale しない）:
-#        kubectl -n kigawa-net-vorelis get bitwardensecret vorelis-app -o jsonpath='{.status.lastSuccessfulSyncTime}'
-#        kubectl -n kigawa-net-vorelis get secret vorelis-app -o jsonpath='{.data.bot-token-2}' | base64 -d | wc -c
-#      operator が 429 などで失敗していると、map を更新しても Secret は変わらない。
-#   3. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
-#   4. この Deployment の replicas を 1 にする（または kubectl -n kigawa-net-vorelis scale deploy/vorelis-bot-2 --replicas=1）。
-#   5. 既定 VC を固定する場合は VORELIS_CHANNEL_ID にチャンネル ID を設定する。
+#   1. Discord Developer Portal で 2 つ目の Bot トークンを発行し、Secret `vorelis-bot-2` の
+#      `VORELIS_TOKEN` に入れる（Bitwarden で管理する場合は vorelis-secrets-bws.yaml で同期する）。
+#   2. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
+#   3. この Deployment の replicas を 1 にする（現在は 1）。
+#   4. 既定 VC を固定する場合は VORELIS_CHANNEL_ID にチャンネル ID を設定する。
 #      空のままなら /record start を実行した人の VC、または自動録音ポリシーに従う。
 #
 # 注意: bot と bot-2 に同じトークンを設定しないこと（同じアカウントが 2 つの VC に入れない）。
@@ -20,7 +16,7 @@ metadata:
   name: vorelis-bot-2
   namespace: kigawa-net-vorelis
 spec:
-  replicas: 0
+  replicas: 1
   # 旧 Pod を止めてから新 Pod を起動する。同じ Bot トークンで 2 Pod が同時に接続しないようにする。
   strategy:
     type: Recreate
@@ -56,7 +52,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bot
-          image: harbor.kigawa.net/library/vorelis-bot:e3c8dc782cf18a5077bd5ed4660c0700d515ad5e
+          image: harbor.kigawa.net/library/vorelis-bot:9be7e52bd5866722479a92841bac40c8e5a7481e
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
@@ -67,7 +63,7 @@ spec:
           env:
             - name: VORELIS_TOKEN
               valueFrom:
-                secretKeyRef: { name: vorelis-app, key: bot-token-2 }
+                secretKeyRef: { name: vorelis-bot-2, key: VORELIS_TOKEN }
             - name: VORELIS_DB_PASSWORD
               valueFrom:
                 secretKeyRef: { name: vorelis-db, key: pass }

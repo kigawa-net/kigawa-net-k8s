@@ -17,7 +17,7 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | `vorelis-api.yaml` + `-svc` | 管理 API（2 レプリカ） |
 | `vorelis-worker.yaml` | ジョブ実行（1 レプリカ、ffmpeg 同梱） |
 | `vorelis-bot.yaml` | 録音 bot 1（Bot アカウント 1） |
-| `vorelis-bot-2.yaml` | 2 つ目の録音 bot（複数 VC 用、初期 0 レプリカ） |
+| `vorelis-bot-2.yaml` | 2 つ目の録音 bot（複数 VC 用、1 レプリカ） |
 | `vorelis-web.yaml` + `-svc` | Web UI（nginx、`/api` を api へプロキシ） |
 | `vorelis-ingress.yaml` | `vorelis.kigawa.net` → web |
 | `vorelis-pdb.yaml` | API/Web の PodDisruptionBudget（minAvailable 1） |
@@ -110,20 +110,29 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
 **1 Bot アカウント = 1 VC**（Discord の制約、[ADR 0035](https://github.com/kigawa-net/vorelis/blob/main/docs/adr/0035-multi-vc-leases.md)）。
 同じ Guild の複数 VC を同時に録音するには、Bot アカウントごとに Deployment を分ける。
 
-2 つ目用に `vorelis-bot-2.yaml` を用意してある（`replicas: 0`）。有効化する手順:
+2 つ目用に `vorelis-bot-2.yaml` を用意してある（`replicas: 1`）。有効化する手順:
 
-1. Bitwarden の `infra` プロジェクトに 2 つ目の Bot トークンを作成する。
-2. `vorelis-secrets-bws.yaml` の `vorelis-app` の map で、`bot-token-2` のコメントを外して
-   `bwSecretId` を実値に置き換える。ArgoCD が同期すると Secret `vorelis-app` に `bot-token-2` が入る。
+1. Discord Developer Portal で 2 つ目の Bot トークンを発行する。
+2. Secret `vorelis-bot-2` の `VORELIS_TOKEN` にトークンを入れる:
+
+   ```sh
+   kubectl -n kigawa-net-vorelis create secret generic vorelis-bot-2 \
+     --from-literal=VORELIS_TOKEN='<2つ目のBotトークン>' \
+     --dry-run=client -o yaml | kubectl apply -f -
+   ```
+
 3. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
 4. 既定 VC を固定するなら `vorelis-bot-2.yaml` の `VORELIS_CHANNEL_ID` を実値にする。
    空のままなら `/record start` を実行した人の VC、または自動録音ポリシーに従う。
-5. `kubectl -n kigawa-net-vorelis scale deploy/vorelis-bot-2 --replicas=1`（マニフェストの `replicas` も 1 にする）。
+5. `replicas` が 1 であることを確認して main にマージする（ArgoCD が同期する）。
+
+Bitwarden で管理する場合は、`vorelis-secrets-bws.yaml` の `vorelis-app` に `bot-token-2` を追加し、
+`VORELIS_TOKEN` の参照先を `vorelis-app` / `bot-token-2` に変える。
 
 3 つ目以降は `vorelis-bot-2.yaml` をコピーし、次を変える:
 
 - `metadata.name` / `spec.selector.matchLabels.app` / Pod の `app` ラベル（例: `vorelis-bot-3`）
-- `VORELIS_TOKEN` の secretKeyRef（例: `bot-token-3`）
+- `VORELIS_TOKEN` の secretKeyRef（例: Secret `vorelis-bot-3` / キー `VORELIS_TOKEN`）
 - `VORELIS_INSTANCE_ID`（例: `vorelis-bot-3`）
 - `VORELIS_CHANNEL_ID`
 
