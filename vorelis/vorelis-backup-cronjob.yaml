@@ -29,7 +29,9 @@ spec:
             fsGroup: 999
             seccompProfile:
               type: RuntimeDefault
-          containers:
+          # dump は initContainer で先に完了させる。同じ emptyDir を共有する upload が
+          # 書き込み途中の db.sql を読んで 0 バイトで成功する競合を防ぐ（2026-12-02 に発生）。
+          initContainers:
             - name: dump
               image: mariadb:11
               command: ["sh", "-c"]
@@ -55,12 +57,16 @@ spec:
               resources:
                 requests: { memory: "128Mi", cpu: "50m" }
                 limits: { memory: "512Mi", cpu: "500m" }
+          containers:
             - name: upload
               image: amazon/aws-cli:2.31.15
               command: ["sh", "-c"]
               args:
                 - |
                   set -eu
+                  [ -s /backup/db.sql ] || { echo "dump is empty" >&2; exit 1; }
+                  head -c 4096 /backup/db.sql | grep -q "MariaDB dump" \
+                    || { echo "dump header not found" >&2; exit 1; }
                   key="db/$(date -u +%Y/%m/%d)/vorelis-$(date -u +%Y%m%dT%H%M%SZ).sql"
                   aws --endpoint-url "$VORELIS_S3_ENDPOINT" s3 cp /backup/db.sql "s3://$VORELIS_S3_BACKUP_BUCKET/$key"
                   echo "uploaded s3://$VORELIS_S3_BACKUP_BUCKET/$key"
