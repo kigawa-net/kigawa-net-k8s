@@ -4,9 +4,13 @@
 # 有効化の手順:
 #   1. Bitwarden の infra プロジェクトに 2 つ目の Bot トークンを作り、vorelis-secrets-bws.yaml の
 #      vorelis-app に secretKeyName: bot-token-2 として追加する。
-#   2. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
-#   3. この Deployment の replicas を 1 にする（または kubectl -n kigawa-net-vorelis scale deploy/vorelis-bot-2 --replicas=1）。
-#   4. 既定 VC を固定する場合は VORELIS_CHANNEL_ID にチャンネル ID を設定する。
+#   2. operator の同期が終わり、Secret にキーが入ったことを確認する（先に scale しない）:
+#        kubectl -n kigawa-net-vorelis get bitwardensecret vorelis-app -o jsonpath='{.status.lastSuccessfulSyncTime}'
+#        kubectl -n kigawa-net-vorelis get secret vorelis-app -o jsonpath='{.data.bot-token-2}' | base64 -d | wc -c
+#      operator が 429 などで失敗していると、map を更新しても Secret は変わらない。
+#   3. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
+#   4. この Deployment の replicas を 1 にする（または kubectl -n kigawa-net-vorelis scale deploy/vorelis-bot-2 --replicas=1）。
+#   5. 既定 VC を固定する場合は VORELIS_CHANNEL_ID にチャンネル ID を設定する。
 #      空のままなら /record start を実行した人の VC、または自動録音ポリシーに従う。
 #
 # 注意: bot と bot-2 に同じトークンを設定しないこと（同じアカウントが 2 つの VC に入れない）。

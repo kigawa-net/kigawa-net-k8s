@@ -150,6 +150,11 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
   `PoolInitializationException` で CrashLoop する（api×2 + worker + bot で 20 を使い切るため）。
   確認は `kubectl -n kigawa-net-vorelis get user.k8s.mariadb.com` の MAXCONNS。
 - `k8s-worker5` はメモリ空きが 15% 前後で kubelet が数時間おきに NotReady になる。
+- `CreateContainerConfigError` で Pod が起動しないときは Secret のキー不足を疑う。
+  `BitwardenSecret` は `onlyMappedSecrets: true` なので **`spec.map` に無いキーは同期のたびに消える**。
+  Deployment に `secretKeyRef` を足すときは、先に `vorelis-secrets-bws.yaml` の map へ追加する。
+  map にあるのに Secret に無い場合は operator の同期失敗（429 等）を確認する:
+  `kubectl -n kigawa-net-vorelis get bitwardensecret vorelis-app -o jsonpath='{.status}'`。
   bot は 1 レプリカで録音を持つため nodeAffinity で worker5 を避けている。
 - 監視: 外形 `/healthz`（Probe `vorelis-health`、30 秒）と STT `/health`
   （Probe `vorelis-stt-health`）、Grafana ダッシュボード `vorelis-overview`。
