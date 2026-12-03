@@ -231,3 +231,50 @@ spec:
             annotations:
               summary: ワーカーのメモリ使用率が 85% を超えている
               description: ミックスのピークで OOM に近づいている。長い録音の処理状況と上限（6Gi）を確認する。
+
+          - alert: VorelisDbMetricsDown
+            expr: up{job="vorelis-db-metrics"} == 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB メトリクスを取得できていない
+              description: exporter vorelis-db-metrics の Pod、Secret `vorelis-db-metrics`、DB ユーザー `vorelis_metrics` を確認する。
+
+          - alert: VorelisDbReplicationLag
+            expr: max(mysql_slave_status_seconds_behind_master{job="vorelis-db-metrics"}) > 120
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB レプリケーション遅延が 120 秒を超えている
+              description: レプリカの I/O / SQL スレッドと、primary の書き込み量を確認する。遅延が続くとフェイルオーバー時にデータが失われる。
+
+          - alert: VorelisDbReplicaNotRunning
+            expr: |
+              max by (replica) (
+                mysql_slave_status_slave_io_running{job="vorelis-db-metrics"}
+              ) == 0
+                or
+              max by (replica) (
+                mysql_slave_status_slave_sql_running{job="vorelis-db-metrics"}
+              ) == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB レプリカの I/O または SQL スレッドが停止している
+              description: レプリカ {{ $labels.replica }} のレプリケーションが止まっている。SHOW SLAVE STATUS の Last_Error / Last_IO_Error を確認する。
+
+          - alert: VorelisDbConnectionsHigh
+            expr: |
+              max(
+                mysql_global_status_threads_connected{job="vorelis-db-metrics"}
+                  / mysql_global_variables_max_connections{job="vorelis-db-metrics"}
+              ) > 0.8
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB の接続数が上限の 80% を超えている
+              description: アプリのコネクションプール枯渇や接続リークを疑う。max_connections と hikaricp の設定を確認する。
