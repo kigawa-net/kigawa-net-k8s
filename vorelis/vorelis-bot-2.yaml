@@ -43,6 +43,17 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: NotIn
                     values: ["k8s-worker5"]
+        # ノード障害で両方の Bot が同時に落ちないよう、別ノードを優先する。
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: ["vorelis-bot"]
+                topologyKey: kubernetes.io/hostname
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
