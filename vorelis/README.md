@@ -151,6 +151,8 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
   確認は `kubectl -n kigawa-net-vorelis get user.k8s.mariadb.com` の MAXCONNS。
 - `k8s-worker5` はメモリ空きが 15% 前後で kubelet が数時間おきに NotReady になる。
   bot は 1 レプリカで録音を持つため nodeAffinity で worker5 を避けている。
-- 監視: Probe `vorelis-health`（`/healthz` を 30 秒ごと）と
-  `VorelisHealthCheckFailed` / `VorelisEndpointsEmpty` アラート、
-  Grafana ダッシュボード `vorelis-overview`。
+- 監視: 外形 `/healthz`（Probe `vorelis-health`、30 秒）と STT `/health`
+  （Probe `vorelis-stt-health`）、Grafana ダッシュボード `vorelis-overview`。
+  アラートは `vorelis-prometheusrule.yaml`（外形・エンドポイント・STT・コンテナ再起動・
+  ワーカーメモリ・バックアップ鮮度）。一覧と一次対応は vorelis リポジトリの
+  `docs/operations/monitoring.md`。
