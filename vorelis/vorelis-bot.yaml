@@ -27,7 +27,7 @@ spec:
         vorelis.kigawa.net/role: bot
       annotations:
         # configMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
-        vorelis.kigawa.net/config-revision: "3"
+        vorelis.kigawa.net/config-revision: "4"
     spec:
       # k8s-worker5 はメモリ使用率が高く（空き 15% 前後）、kubelet が数時間おきに
       # NotReady になる。bot は 1 レプリカで録音セッションを持つため、可能なら
@@ -61,7 +61,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bot
-          image: harbor.kigawa.net/library/vorelis-bot:9be7e52bd5866722479a92841bac40c8e5a7481e
+          image: harbor.kigawa.net/library/vorelis-bot:fe901725efc24daa267cd324142db39332d3bda5
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
