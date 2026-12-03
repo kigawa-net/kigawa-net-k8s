@@ -38,6 +38,18 @@ data:
         model_info:
           # テキスト補完モデルとして扱う（上流は chat も /completions も受ける）。
           mode: completion
+      # 旧名の互換エイリアス。同じ上流を指す。
+      - model_name: nexyra
+        litellm_params:
+          model: openai/nexyra-kotova
+          api_base: http://nexyra-service.kigawa-net-nexyra.svc.cluster.local:80/v1
+          api_key: unused
+          timeout: 120
+          stream_timeout: 120
+          max_retries: 0
+          use_chat_completions_api: true
+        model_info:
+          mode: completion
       - model_name: gpt-4o
         litellm_params:
           model: gpt-4o
