@@ -22,6 +22,7 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | `vorelis-ingress.yaml` | `vorelis.kigawa.net` → web |
 | `vorelis-pdb.yaml` | API/Web の PodDisruptionBudget（minAvailable 1） |
 | `vorelis-backup-cronjob.yaml` | 日次の DB ダンプを S3（`vorelis-backups`）へ |
+| `vorelis-db-metrics.yaml` | mysqld-exporter（各 DB Pod の遅延・接続数）。Secret は Git 管理外 |
 | `../apps/vorelis-app.yml` | ArgoCD Application |
 
 ## デプロイ前の準備
@@ -159,6 +160,14 @@ Bitwarden で管理する場合は、`vorelis-secrets-bws.yaml` の `vorelis-app
   `PoolInitializationException` で CrashLoop する（api×2 + worker + bot で 20 を使い切るため）。
   確認は `kubectl -n kigawa-net-vorelis get user.k8s.mariadb.com` の MAXCONNS。
 - `k8s-worker5` はメモリ空きが 15% 前後で kubelet が数時間おきに NotReady になる。
+- **DB の書き込みが遅い・レプリカ遅延が大きいときは Ceph を疑う。**
+  `kubectl -n kigawa-system-rook-ceph exec deploy/rook-ceph-tools -- ceph status` と
+  `ceph osd perf` を見る。2026-12-03 は全体リカバリ（28 時間、153 PG が backfill_wait）で
+  `vorelis-db-repl-2` の SQL スレッドが D 状態のまま 25 分止まり、遅延が 260 秒になった。
+  RBD の write latency が秒単位になっている間は DB Pod の再起動や重い DDL をしない。
+- DB メトリクスは `vorelis-db-metrics`（mysqld-exporter）が各 Pod を直接見る。
+  ユーザー `vorelis_metrics` と Secret `vorelis-db-metrics`（`username` / `password`）は
+  **Git 管理外**なので、クラスタ再構築時は作り直す（手順はマニフェスト冒頭のコメント）。
 - `CreateContainerConfigError` で Pod が起動しないときは Secret のキー不足を疑う。
   `BitwardenSecret` は `onlyMappedSecrets: true` なので **`spec.map` に無いキーは同期のたびに消える**。
   Deployment に `secretKeyRef` を足すときは、先に `vorelis-secrets-bws.yaml` の map へ追加する。
@@ -168,5 +177,5 @@ Bitwarden で管理する場合は、`vorelis-secrets-bws.yaml` の `vorelis-app
 - 監視: 外形 `/healthz`（Probe `vorelis-health`、30 秒）と STT `/health`
   （Probe `vorelis-stt-health`）、Grafana ダッシュボード `vorelis-overview`。
   アラートは `vorelis-prometheusrule.yaml`（外形・エンドポイント・STT・コンテナ再起動・
-  ワーカーメモリ・バックアップ鮮度）。一覧と一次対応は vorelis リポジトリの
-  `docs/operations/monitoring.md`。
+  worker/STT メモリ・DB 遅延/スレッド停止/接続数・バックアップ鮮度）。一覧と一次対応は
+  vorelis リポジトリの `docs/operations/monitoring.md`。
