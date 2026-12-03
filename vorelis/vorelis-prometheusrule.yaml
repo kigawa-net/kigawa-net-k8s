@@ -162,6 +162,16 @@ spec:
               summary: vorelis の {{ $labels.pod }} / {{ $labels.container }} が再起動した
               description: 15 分以内に再起動した。kubectl describe pod の Last State を見て、OOMKilled か liveness 失敗かを確認する。
 
+          - alert: VorelisDbBackupStale
+            expr: |
+              time() - kube_cronjob_status_last_successful_time{namespace="kigawa-net-vorelis",cronjob="vorelis-db-backup"} > 36 * 3600
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              summary: vorelis の DB バックアップが 36 時間以上成功していない
+              description: CronJob vorelis-db-backup の失敗、S3 バケット vorelis-backups、認証情報を確認する。音声は S3 側の保護に任せているが、メタデータはこれだけ。
+
           - alert: VorelisWorkerMemoryHigh
             expr: |
               max by (pod, container) (
