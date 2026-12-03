@@ -40,7 +40,13 @@ spec:
         fsGroup: 1000
       containers:
         - name: speaches
-          image: ghcr.io/speaches-ai/speaches:latest-cpu
+          # 可変タグだとノードの再取得時に黙って別バージョンになる。マニフェストの digest に固定する。
+          # 更新するときは ghcr.io の manifest を取り直す:
+          #   TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:speaches-ai/speaches:pull" | jq -r .token)
+          #   curl -sI -H "Authorization: Bearer $TOKEN" \
+          #     -H "Accept: application/vnd.oci.image.index.v1+json" \
+          #     https://ghcr.io/v2/speaches-ai/speaches/manifests/latest-cpu | grep -i docker-content-digest
+          image: ghcr.io/speaches-ai/speaches:latest-cpu@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
