@@ -27,7 +27,7 @@ data:
 
   # 録音中の VC チャットを議事録に含める場合だけ true。
   # Developer Portal の Message Content Intent も有効化しないと接続が 4014 で失敗する。
-  VORELIS_MESSAGE_CONTENT_INTENT: "false"
+  VORELIS_MESSAGE_CONTENT_INTENT: "true"
 
   # 録音
   VORELIS_SEGMENT_SECONDS: "60"

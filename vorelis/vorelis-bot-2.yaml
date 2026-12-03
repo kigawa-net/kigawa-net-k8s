@@ -31,7 +31,7 @@ spec:
         vorelis.kigawa.net/role: bot
       annotations:
         # ConfigMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
-        vorelis.kigawa.net/config-revision: "2"
+        vorelis.kigawa.net/config-revision: "3"
     spec:
       # 録音セッションを持つ Pod なので、メモリ使用率の高い k8s-worker5 を可能なら避ける。
       affinity:
