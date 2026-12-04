@@ -7,7 +7,7 @@ spec:
   project: one
 
   source:
-    repoURL: https://github.com/OneServerMC/resource-pack.git
+    repoURL: ssh://git@github.com/OneServerMC/resource-pack.git
     targetRevision: deploy
     path: gitops/prod
 
