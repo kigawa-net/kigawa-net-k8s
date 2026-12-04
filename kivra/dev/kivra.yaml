@@ -25,7 +25,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: kivra
-          image: harbor.kigawa.net/library/kivra:main-c76a372a31c3fc3c428ee4ece09ce46dfbf5b251
+          image: harbor.kigawa.net/library/kivra:main-7ac017b170ffdf66bed0a4fb7169fdbfea652059
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -186,6 +186,12 @@ spec:
             # 連続失敗でサーキットブレーカーを開く数(既定値。1〜20)。
             - name: KIVRA_SELFDEV_AUTOPILOT_MAX_CONSECUTIVE_FAILURES
               value: "3"
+            # ブレーカーを条件つきで自動再開する(ADR 0011 追補 2026-12-04)。開いてから 30 分経ち、
+            # その日の自動再開が 3 回未満のときだけ戻す。V70 より前に開いたブレーカーは対象外なので、
+            # デプロイ後に一度だけ運用者が reset-breaker を実行する。止め方: この env を外すか false にする。
+            # 必要な image: kivra#33 以降(breaker auto-resume)。
+            - name: KIVRA_SELFDEV_AUTOPILOT_BREAKER_AUTO_RESUME
+              value: "true"
             # 1 日(UTC)に投入する Run の数(既定値。1〜100)。
             - name: KIVRA_SELFDEV_AUTOPILOT_MAX_RUNS_PER_DAY
               value: "5"
@@ -195,8 +201,8 @@ spec:
             # Planner が計画待ちの Goal を探す間隔(秒、既定値。5〜3600)。
             - name: KIVRA_SELFDEV_AUTOPILOT_PLAN_INTERVAL_SECONDS
               value: "30"
-            # 依存タスクが FAILED になったとき、1 回だけ自動で再投入する(既定は無効)。attempts < 2 の範囲だけで、
-            # 2 回目の失敗からは人が再投入か見送りを選ぶ。止め方: この env を外すか false にして再デプロイする。
+            # 依存タスクが FAILED になったとき、自動で再投入する(既定は無効)。上限は下の MAX_ATTEMPTS。
+            # 上限に達した後は人が再投入か見送りを選ぶ。止め方: この env を外すか false にして再デプロイする。
             # 必要な image: kivra#623 以降(auto-requeue)。
             - name: KIVRA_SELFDEV_AUTOPILOT_AUTO_REQUEUE_DEPENDENCY
               value: "true"
