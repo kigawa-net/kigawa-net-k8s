@@ -62,7 +62,7 @@ spec:
               mountPath: /work
       containers:
         - name: kivra-agent
-          image: harbor.kigawa.net/library/kivra-agent:main-dd20d8f278974d84b00cfc055ce7f994d14ee7a6
+          image: harbor.kigawa.net/library/kivra-agent:main-7ac017b170ffdf66bed0a4fb7169fdbfea652059
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -79,7 +79,7 @@ spec:
             # Job の Pod のイメージ(許可は 1 件)。CI(cd.yml の build-agent)が push する kivra-agent-runtime。タグは agent と同じコミットに合わせる。
             # 失敗した attempt の作業ディレクトリとログを残す（診断用。容量に注意）。
             - name: KIVRA_AGENT_K8S_IMAGE
-              value: "harbor.kigawa.net/library/kivra-agent-runtime:main-665531e1e1d5e8c9d2c8c0b998f3d0c6c3653566"
+              value: "harbor.kigawa.net/library/kivra-agent-runtime:main-7ac017b170ffdf66bed0a4fb7169fdbfea652059"
             # Job の Pod の外向きの唯一の出口(egress プロキシ)。
             - name: KIVRA_AGENT_K8S_PROXY_URL
               value: "http://kivra-agent-proxy-svc.kigawa-net-kivra-dev-agent.svc:8080"
