@@ -25,7 +25,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: kivra
-          image: harbor.kigawa.net/library/kivra:main-c53dc9ad3bbe2ad59cfaed3810dbe63cc8cd2429
+          image: harbor.kigawa.net/library/kivra:main-c76a372a31c3fc3c428ee4ece09ce46dfbf5b251
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -122,6 +122,11 @@ spec:
               value: "164"
             - name: KIVRA_FX_AS_OF
               value: "2026-12-04"
+            # 為替の自動更新(ADR 0034)。Frankfurter の参考レートを取得して DB(V69 fx_rate)に保存し、
+            # env より新しい as-of のときだけ使う。env は種と手動上書きとして残る。
+            # 止める: この env を外して再デプロイする(従来の env のみの挙動に戻る)。
+            - name: KIVRA_FX_REFRESH_ENABLED
+              value: "true"
             - name: KIVRA_BUDGET_MONTHLY_LIMIT_JPY
               value: "10000"
             # テナント全体の 1 日(JST 暦日)の上限。月次に加えて両方が効く(どちらかを超えたら予約を拒否)。必要な image: kivra#541 以降。
