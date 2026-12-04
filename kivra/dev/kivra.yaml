@@ -25,7 +25,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: kivra
-          image: harbor.kigawa.net/library/kivra:main-7ac017b170ffdf66bed0a4fb7169fdbfea652059
+          image: harbor.kigawa.net/library/kivra:main-514231eb39657bb4770ed5d91a250c94ab7f2715
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -91,6 +91,21 @@ spec:
             # 調べ方: gh api /users/kivra-gh%5Bbot%5D --jq .id
             - name: KIVRA_SELFDEV_GITHUB_APP_BOT_USER_ID
               value: "343288952"
+            # 自己開発の書き込み先(ADR 0035)。正本の Forgejo に切り替える。`forgejo` のとき GitHub の認証変数は読まれない
+            # (上の GitHub 設定はロールバック用に残す)。API base と bot の user id は秘密ではない。
+            - name: KIVRA_SELFDEV_FORGE
+              value: "forgejo"
+            - name: KIVRA_SELFDEV_FORGEJO_API_BASE
+              value: "https://git.kigawa.net/api/v1"
+            # 調べ方: GET /api/v1/users/kivra-bot の id(2026-12-04 時点で 6)。
+            - name: KIVRA_SELFDEV_FORGEJO_BOT_USER_ID
+              value: "6"
+            # Secret kivra-forgejo の token。Bitwarden Secrets Manager への移行は未実施(2026-12-04 時点では手動で作成)。
+            - name: KIVRA_SELFDEV_FORGEJO_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kivra-forgejo
+                  key: token
             # 自己開発が Anthropic API に認証するための Workload Identity Federation(静的 API キーは使わない)。
             # 以下の ID は秘密ではない。JWT は projected ServiceAccount トークン(下の anthropic-token)を毎回読み直す。
             - name: KIVRA_SELFDEV_ANTHROPIC_FEDERATION_RULE_ID
