@@ -38,6 +38,10 @@ spec:
     spec:
       securityContext:
         fsGroup: 1000
+      # 空いている GPU（worker3 の RTX 3060 12GB）で日本語特化の large モデルを動かす。
+      # CPU の small では句読点が付かず、幻覚も多い。
+      nodeSelector:
+        kubernetes.io/hostname: k8s-worker3
       containers:
         - name: speaches
           # 可変タグだとノードの再取得時に黙って別バージョンになる。マニフェストの digest に固定する。
@@ -45,20 +49,20 @@ spec:
           #   TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:speaches-ai/speaches:pull" | jq -r .token)
           #   curl -sI -H "Authorization: Bearer $TOKEN" \
           #     -H "Accept: application/vnd.oci.image.index.v1+json" \
-          #     https://ghcr.io/v2/speaches-ai/speaches/manifests/latest-cpu | grep -i docker-content-digest
-          image: ghcr.io/speaches-ai/speaches:latest-cpu@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+          #     https://ghcr.io/v2/speaches-ai/speaches/manifests/latest-cuda | grep -i docker-content-digest
+          image: ghcr.io/speaches-ai/speaches:latest-cuda@sha256:6ec12ebf890a17e0d4b242a8ba9e0eb1fb836e60e8a3c857aea9838d541579ac
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8000
           env:
             - name: WHISPER__INFERENCE_DEVICE
-              value: cpu
+              value: cuda
             - name: WHISPER__COMPUTE_TYPE
-              value: int8
+              value: float16
             # 起動時にモデルを取得（初回のみダウンロード。8Gi の PVC に残る）
             - name: PRELOAD_MODELS
-              value: '["Systran/faster-whisper-small"]'
+              value: '["kotoba-tech/kotoba-whisper-v2.0-faster"]'
             - name: ENABLE_UI
               value: "false"
             - name: HF_HUB_CACHE
@@ -77,11 +81,12 @@ spec:
             failureThreshold: 5
           resources:
             requests:
-              memory: "1Gi"
+              memory: "2Gi"
               cpu: "500m"
             limits:
-              memory: "4Gi"
+              memory: "8Gi"
               cpu: "4"
+              nvidia.com/gpu: 1
       volumes:
         - name: models
           persistentVolumeClaim:

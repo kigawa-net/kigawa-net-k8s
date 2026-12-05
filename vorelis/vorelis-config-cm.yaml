@@ -45,9 +45,11 @@ data:
   # 任意機能（外部 STT / LLM / Webhook を用意したら有効化する）
   VORELIS_STT_ENABLED: "true"
   VORELIS_STT_BASE_URL: http://vorelis-stt:8000/v1
-  VORELIS_STT_MODEL: Systran/faster-whisper-small
+  VORELIS_STT_MODEL: kotoba-tech/kotoba-whisper-v2.0-faster
   VORELIS_STT_LANGUAGE: ja
   VORELIS_STT_TIMEOUT_SECONDS: "1800"
+  # 無音区間の幻覚を減らす（Speaches の vad_filter）。
+  VORELIS_STT_VAD_FILTER: "true"
   # 話者識別: トラックごとに STT を実行し、セグメントに user_id を付ける。
   VORELIS_STT_PER_TRACK: "false"
   VORELIS_SUMMARY_ENABLED: "true"
