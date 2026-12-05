@@ -22,8 +22,9 @@ metadata:
   labels:
     app: vorelis-bot
 spec:
+  # 複数の Bot Deployment（bot / bot-2 / ...）をまとめてスクレイプする。
   selector:
-    app: vorelis-bot
+    vorelis.kigawa.net/role: bot
   ports:
     - name: metrics
       port: 9101

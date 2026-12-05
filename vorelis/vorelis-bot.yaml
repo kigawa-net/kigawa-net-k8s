@@ -1,9 +1,11 @@
-# Bot は初期状態で 0 レプリカ。次の準備ができたら 1 に上げる:
+# 1 つ目の Bot アカウント。Secret vorelis-app の bot-token を使う。
+# 準備:
 #   1. Secret vorelis-app の bot-token を設定
-#   2. ConfigMap の VORELIS_GUILD_ID / VORELIS_CHANNEL_ID を実値に
+#   2. ConfigMap の VORELIS_GUILD_ID / VORELIS_CHANNEL_ID を必要に応じて設定
 #   3. Bot を対象 Guild に招待（View Channels / Connect / Send Messages）
 # 注意: 1 Bot アカウントは同時に 1 VC にしか接続できない（ADR 0035）。
 # 複数 VC を同時録音する場合は、Bot アカウントごとに別 Deployment（別トークン・別 VC）を用意する。
+# 2 つ目は vorelis-bot-2.yaml をコピーして増やす。
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +13,9 @@ metadata:
   namespace: kigawa-net-vorelis
 spec:
   replicas: 1
+  # 旧 Pod を止めてから新 Pod を起動する。同じ Bot トークンで 2 Pod が同時に接続しないようにする。
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: vorelis-bot
@@ -18,9 +23,11 @@ spec:
     metadata:
       labels:
         app: vorelis-bot
+        # vorelis-bot Service / ServiceMonitor が全 Bot のメトリクスをまとめて拾うためのラベル。
+        vorelis.kigawa.net/role: bot
       annotations:
         # configMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
-        vorelis.kigawa.net/config-revision: "3"
+        vorelis.kigawa.net/config-revision: "5"
     spec:
       # k8s-worker5 はメモリ使用率が高く（空き 15% 前後）、kubelet が数時間おきに
       # NotReady になる。bot は 1 レプリカで録音セッションを持つため、可能なら
@@ -34,6 +41,17 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: NotIn
                     values: ["k8s-worker5"]
+        # ノード障害で両方の Bot が同時に落ちないよう、別ノードを優先する。
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: ["vorelis-bot-2"]
+                topologyKey: kubernetes.io/hostname
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -43,7 +61,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bot
-          image: harbor.kigawa.net/library/vorelis-bot:44bceea3c04638006d2f3a34ce0479a87f8d8cf6
+          image: harbor.kigawa.net/library/vorelis-bot:fe901725efc24daa267cd324142db39332d3bda5
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
@@ -61,10 +79,9 @@ spec:
             - name: VORELIS_METRICS_TOKEN
               valueFrom:
                 secretKeyRef: { name: vorelis-app, key: metrics-token }
+            # 再起動しても同じ owner でリースを取り直せるよう、Pod 名ではなく固定値にする。
             - name: VORELIS_INSTANCE_ID
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.name
+              value: vorelis-bot
           volumeMounts:
             - name: spool
               mountPath: /app/spool

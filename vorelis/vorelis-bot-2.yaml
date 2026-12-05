@@ -1,0 +1,107 @@
+# 2 つ目の Bot アカウント。同じ Guild の別 VC を Bot 1 と同時に録音する（ADR 0035）。
+# Discord の制約で 1 Bot アカウントは 1 Guild につき 1 VC にしか接続できないため、VC ごとにアカウントを分ける。
+#
+# 有効化の手順:
+#   1. Discord Developer Portal で 2 つ目の Bot トークンを発行し、Secret `vorelis-bot-2` の
+#      `VORELIS_TOKEN` に入れる（Bitwarden で管理する場合は vorelis-secrets-bws.yaml で同期する）。
+#   2. 2 つ目の Discord アプリの Bot を対象 Guild に招待し、対象 VC の閲覧と接続を許可する。
+#   3. この Deployment の replicas を 1 にする（現在は 1）。
+#   4. 既定 VC を固定する場合は VORELIS_CHANNEL_ID にチャンネル ID を設定する。
+#      空のままなら /record start を実行した人の VC、または自動録音ポリシーに従う。
+#
+# 注意: bot と bot-2 に同じトークンを設定しないこと（同じアカウントが 2 つの VC に入れない）。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vorelis-bot-2
+  namespace: kigawa-net-vorelis
+spec:
+  replicas: 1
+  # 旧 Pod を止めてから新 Pod を起動する。同じ Bot トークンで 2 Pod が同時に接続しないようにする。
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vorelis-bot-2
+  template:
+    metadata:
+      labels:
+        app: vorelis-bot-2
+        # vorelis-bot Service / ServiceMonitor が全 Bot のメトリクスをまとめて拾うためのラベル。
+        vorelis.kigawa.net/role: bot
+      annotations:
+        # ConfigMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
+        vorelis.kigawa.net/config-revision: "3"
+    spec:
+      # 録音セッションを持つ Pod なので、メモリ使用率の高い k8s-worker5 を可能なら避ける。
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["k8s-worker5"]
+        # ノード障害で両方の Bot が同時に落ちないよう、別ノードを優先する。
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: ["vorelis-bot"]
+                topologyKey: kubernetes.io/hostname
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bot
+          image: harbor.kigawa.net/library/vorelis-bot:fe901725efc24daa267cd324142db39332d3bda5
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9101
+          envFrom:
+            - configMapRef:
+                name: vorelis-config
+          env:
+            - name: VORELIS_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vorelis-bot-2, key: VORELIS_TOKEN }
+            - name: VORELIS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: vorelis-db, key: pass }
+            - name: VORELIS_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vorelis-app, key: metrics-token }
+            # 再起動しても同じ owner でリースを取り直せるよう、Pod 名ではなく固定値にする。
+            - name: VORELIS_INSTANCE_ID
+              value: vorelis-bot-2
+            # 空ならコマンド実行者の VC を使う。固定するときはチャンネル ID を入れる。
+            - name: VORELIS_CHANNEL_ID
+              value: ""
+          volumeMounts:
+            - name: spool
+              mountPath: /app/spool
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "200m"
+            limits:
+              memory: "1Gi"
+              cpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: spool
+          persistentVolumeClaim:
+            claimName: vorelis-spool

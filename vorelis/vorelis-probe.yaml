@@ -23,3 +23,27 @@ spec:
       labels:
         service: vorelis
         endpoint: public
+---
+# STT（speaches）は /metrics を持たないため、/health を外形から見る。
+# 落ちても録音は続くが、文字起こしが失敗し続ける。
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: vorelis-stt-health
+  namespace: kigawa-net-vorelis
+  labels:
+    release: prometheus-helm
+spec:
+  jobName: vorelis-stt-health
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.prometheus.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - http://vorelis-stt.kigawa-net-vorelis.svc.cluster.local:8000/health
+      labels:
+        service: vorelis
+        endpoint: stt

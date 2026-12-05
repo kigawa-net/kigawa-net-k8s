@@ -62,6 +62,15 @@ spec:
               summary: 処理待ちジョブが 50 件を超えている
               description: ワーカーが足りないか、失敗で再試行が滞留している。ジョブ種別と直近の失敗を確認する。
 
+          - alert: VorelisSessionsStuckProcessing
+            expr: max(vorelis_sessions_stuck_processing) > 0
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: 処理中のまま止まった録音がある
+              description: PROCESSING なのに PENDING/RUNNING のジョブが無いセッションがある。recording_sessions と processing_jobs を確認し、必要なら MIX_AUDIO を再投入する。
+
           - alert: VorelisJobFailures
             expr: sum by (type) (rate(vorelis_jobs_total{result="failure"}[10m])) > 0.1
             for: 10m
@@ -70,6 +79,15 @@ spec:
             annotations:
               summary: ジョブの失敗が継続している ({{ $labels.type }})
               description: 10 分あたり 6 件以上の失敗。last_error と依存サービス（S3/DB/STT/LLM）を確認する。
+
+          - alert: VorelisJobPermanentlyFailed
+            expr: increase(vorelis_jobs_permanent_failures_total[1h]) > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: 再試行されないジョブ失敗がある ({{ $labels.type }})
+              description: ミックス・文字起こし・議事録が欠ける可能性がある。last_error を確認し、恒久失敗の原因（長すぎる録音・設定不備）を直してから再実行する。
 
           - alert: VorelisUploadFailures
             expr: sum(rate(vorelis_upload_failures_total[10m])) > 0.2
@@ -138,6 +156,18 @@ spec:
               summary: vorelis.kigawa.net のヘルスチェックが失敗している
               description: https://vorelis.kigawa.net/healthz への外形チェックが 3 分以上失敗している。web/api の Pod・エンドポイント・Ingress・TLS を確認する。
 
+          - alert: VorelisSttHealthCheckFailed
+            expr: |
+              probe_success{job="vorelis-stt-health"} == 0
+              or
+              absent(probe_success{job="vorelis-stt-health"})
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: STT（speaches）のヘルスチェックが失敗している
+              description: 文字起こしが失敗し続ける。Pod の状態・メモリ上限（OOMKilled）・モデルのロードを確認する。
+
           - alert: VorelisEndpointsEmpty
             expr: |
               kube_endpoint_address_available{namespace="kigawa-net-vorelis",endpoint=~"vorelis-(api|web)"} == 0
@@ -148,3 +178,103 @@ spec:
               summary: vorelis の {{ $labels.endpoint }} にエンドポイントが無い
               description: Ready な Pod が 1 分以上 0。HAProxy Ingress は 502/503 を返す。Pod の状態・イメージ取得・Readiness を確認する。
 
+      # アプリのメトリクスに出ない障害（OOMKilled・liveness 失敗による再起動）を拾う。
+      # 2026-12-02、STT が 40 分の音声を 1 リクエストで処理して OOMKilled された。
+      - name: vorelis-runtime
+        rules:
+          - alert: VorelisContainerRestarted
+            expr: |
+              increase(kube_pod_container_status_restarts_total{namespace="kigawa-net-vorelis"}[15m]) > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: vorelis の {{ $labels.pod }} / {{ $labels.container }} が再起動した
+              description: 15 分以内に再起動した。kubectl describe pod の Last State を見て、OOMKilled か liveness 失敗かを確認する。
+
+          - alert: VorelisSttMemoryHigh
+            expr: |
+              max by (pod, container) (
+                container_memory_working_set_bytes{namespace="kigawa-net-vorelis",pod=~"vorelis-stt-.*",container="speaches"}
+              )
+                / max by (pod, container) (
+                  kube_pod_container_resource_limits{namespace="kigawa-net-vorelis",pod=~"vorelis-stt-.*",container="speaches",resource="memory"}
+                ) > 0.85
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: STT のメモリ使用率が 85% を超えている
+              description: 文字起こしのチャンクが大きすぎるか、モデルの多重ロード。OOMKilled の前に状況を確認する。
+
+          - alert: VorelisDbBackupStale
+            expr: |
+              time() - kube_cronjob_status_last_successful_time{namespace="kigawa-net-vorelis",cronjob="vorelis-db-backup"} > 36 * 3600
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              summary: vorelis の DB バックアップが 36 時間以上成功していない
+              description: CronJob vorelis-db-backup の失敗、S3 バケット vorelis-backups、認証情報を確認する。音声は S3 側の保護に任せているが、メタデータはこれだけ。
+
+          - alert: VorelisWorkerMemoryHigh
+            expr: |
+              max by (pod, container) (
+                container_memory_working_set_bytes{namespace="kigawa-net-vorelis",pod=~"vorelis-worker-.*",container="worker"}
+              )
+                / max by (pod, container) (
+                  kube_pod_container_resource_limits{namespace="kigawa-net-vorelis",pod=~"vorelis-worker-.*",container="worker",resource="memory"}
+                ) > 0.85
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: ワーカーのメモリ使用率が 85% を超えている
+              description: ミックスのピークで OOM に近づいている。長い録音の処理状況と上限（6Gi）を確認する。
+
+          - alert: VorelisDbMetricsDown
+            expr: up{job="vorelis-db-metrics"} == 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB メトリクスを取得できていない
+              description: exporter vorelis-db-metrics の Pod、Secret `vorelis-db-metrics`、DB ユーザー `vorelis_metrics` を確認する。
+
+          - alert: VorelisDbReplicationLag
+            expr: max(mysql_slave_status_seconds_behind_master{job="vorelis-db-metrics"}) > 120
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB レプリケーション遅延が 120 秒を超えている
+              description: レプリカの I/O / SQL スレッドと、primary の書き込み量を確認する。遅延が続くとフェイルオーバー時にデータが失われる。
+
+          - alert: VorelisDbReplicaNotRunning
+            expr: |
+              max by (replica) (
+                mysql_slave_status_slave_io_running{job="vorelis-db-metrics"}
+              ) == 0
+                or
+              max by (replica) (
+                mysql_slave_status_slave_sql_running{job="vorelis-db-metrics"}
+              ) == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB レプリカの I/O または SQL スレッドが停止している
+              description: レプリカ {{ $labels.replica }} のレプリケーションが止まっている。SHOW SLAVE STATUS の Last_Error / Last_IO_Error を確認する。
+
+          - alert: VorelisDbConnectionsHigh
+            expr: |
+              max(
+                mysql_global_status_threads_connected{job="vorelis-db-metrics"}
+                  / mysql_global_variables_max_connections{job="vorelis-db-metrics"}
+              ) > 0.8
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: DB の接続数が上限の 80% を超えている
+              description: アプリのコネクションプール枯渇や接続リークを疑う。max_connections と hikaricp の設定を確認する。

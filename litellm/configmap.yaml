@@ -24,19 +24,31 @@ data:
           stream_timeout: 28800
           # 上流 SDK 内の即時再試行を止め、間隔を空ける再試行は Router に任せる。
           max_retries: 0
-      - model_name: nexyra
+      - model_name: nexyra-kotova
         litellm_params:
-          model: openai/nexyra
+          model: openai/nexyra-kotova
           api_base: http://nexyra-service.kigawa-net-nexyra.svc.cluster.local:80/v1
-          # nexyra は認証なし（クラスタ内のみ）。LiteLLM 側はダミーキーでよい。
+          # 上流の nexyra API は認証なし（クラスタ内のみ）。LiteLLM 側はダミーキーでよい。
           api_key: unused
           timeout: 120
           stream_timeout: 120
           max_retries: 0
-          # /v1/responses は nexyra に無いため、chat/completions へブリッジする。
+          # /v1/responses は上流に無いため、chat/completions へブリッジする。
           use_chat_completions_api: true
         model_info:
-          # テキスト補完モデルとして扱う（nexyra は chat も /completions も受ける）。
+          # テキスト補完モデルとして扱う（上流は chat も /completions も受ける）。
+          mode: completion
+      # 旧名の互換エイリアス。同じ上流を指す。
+      - model_name: nexyra
+        litellm_params:
+          model: openai/nexyra-kotova
+          api_base: http://nexyra-service.kigawa-net-nexyra.svc.cluster.local:80/v1
+          api_key: unused
+          timeout: 120
+          stream_timeout: 120
+          max_retries: 0
+          use_chat_completions_api: true
+        model_info:
           mode: completion
       - model_name: gpt-4o
         litellm_params:

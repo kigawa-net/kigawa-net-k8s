@@ -14,7 +14,7 @@ spec:
         app: vorelis-worker
       annotations:
         # configMap の envFrom 変更では Pod が再作成されないため、反映したいときにこの値を上げる
-        vorelis.kigawa.net/config-revision: "10"
+        vorelis.kigawa.net/config-revision: "11"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: harbor.kigawa.net/library/vorelis-worker:ce6c0e395a264328b2ecd53625314fc2ca769d59
+          image: harbor.kigawa.net/library/vorelis-worker:e6cf0be5fa3f62aaa6e9f8f608e748534aeae104
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
