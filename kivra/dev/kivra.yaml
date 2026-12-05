@@ -279,10 +279,15 @@ spec:
             # 拒否・応答不明は再試行せず、拒否が 2 件続くと自動で一時停止する。止める: この env を外すか false にして再デプロイする。
             - name: KIVRA_SELFDEV_AUTOMERGE_ACTIVE_ENABLED
               value: "true"
-            # 必須チェックは test,build の 2 つ(既定の boot を外す)。boot はパスフィルタ付きの PR 限定で、docs だけの PR では動かず CHECK_MISSING になるため。
-            # main のブランチ保護の必須チェック(test, build)と同じ集合。戻すには、この env を外して再デプロイする(既定の test,build,boot に戻る)。
+            # 必須チェックは test の 1 つ(既定の boot を外す)。test は ci.yml の集約ジョブで、
+            # test-h2 と test-mariadb の両方が success のときだけ成功する(ci.yml の「Check required test jobs」)。
+            # build は外す: これは cd.yml の Docker イメージのビルドで、テストの合否ではなくデプロイの可否を表す。
+            # 共有 runner では 15〜30 分かかり、main にマージするたび C8(main の push CI)がその間 HOLD して
+            # 自動マージが事実上止まっていた(2026-12-05)。ADR 0014 の C8 は「ci.yml の push 実行」なので、
+            # ここを test にするのが意図に合う。build の赤は main の可視性で人が気づく(自動マージの対象は
+            # test のソースだけで、Dockerfile は変えられない)。戻すには value を "test,build" にする。
             - name: KIVRA_SELFDEV_AUTOMERGE_REQUIRED_CHECKS
-              value: "test,build"
+              value: "test"
             # 自己開発 PR の AI レビュー(kivra#436)。PR にコメントを 1 件投稿するだけで、承認・マージはしない。自動マージ判定にはまだ接続していない。
             # モデルは registry の claude-haiku-5-5。上限は既定(1 時間 5 件、PR あたり 2 回、差分 60000 バイト)。
             # 止める: この env を外すか false にして再デプロイする(投稿済みのコメントは消えない)。
