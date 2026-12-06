@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: resource-pack-preview
+  namespace: argocd
+spec:
+  project: one
+
+  source:
+    repoURL: ssh://git@github.com/OneServerMC/resource-pack.git
+    targetRevision: preview
+    path: gitops/preview
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: onemc-rpgcore
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
