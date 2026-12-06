@@ -734,3 +734,87 @@ roleRef:
   kind: ClusterRole
   name: kigawa-net-k8s-ci-dryrun
   apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kigawa-net-k8s-ci-wireguard-dryrun
+  namespace: kigawa-net-codingcraft-dev
+subjects:
+  - kind: ServiceAccount
+    name: ci-wireguard-dryrun
+    namespace: arc-runners
+roleRef:
+  kind: ClusterRole
+  name: kigawa-net-k8s-ci-dryrun
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kigawa-net-k8s-ci-wireguard-dryrun
+  namespace: kigawa-net-el4s-5
+subjects:
+  - kind: ServiceAccount
+    name: ci-wireguard-dryrun
+    namespace: arc-runners
+roleRef:
+  kind: ClusterRole
+  name: kigawa-net-k8s-ci-dryrun
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kigawa-net-k8s-ci-wireguard-dryrun
+  namespace: kigawa-net-kivra-dev-agent
+subjects:
+  - kind: ServiceAccount
+    name: ci-wireguard-dryrun
+    namespace: arc-runners
+roleRef:
+  kind: ClusterRole
+  name: kigawa-net-k8s-ci-dryrun
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kigawa-net-k8s-ci-wireguard-dryrun
+  namespace: kigawa-net-nexyra
+subjects:
+  - kind: ServiceAccount
+    name: ci-wireguard-dryrun
+    namespace: arc-runners
+roleRef:
+  kind: ClusterRole
+  name: kigawa-net-k8s-ci-dryrun
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kigawa-net-k8s-ci-wireguard-dryrun
+  namespace: kigawa-net-opencode
+subjects:
+  - kind: ServiceAccount
+    name: ci-wireguard-dryrun
+    namespace: arc-runners
+roleRef:
+  kind: ClusterRole
+  name: kigawa-net-k8s-ci-dryrun
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kigawa-net-k8s-ci-wireguard-dryrun
+  namespace: kigawa-net-recl
+subjects:
+  - kind: ServiceAccount
+    name: ci-wireguard-dryrun
+    namespace: arc-runners
+roleRef:
+  kind: ClusterRole
+  name: kigawa-net-k8s-ci-dryrun
+  apiGroup: rbac.authorization.k8s.io
