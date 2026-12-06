@@ -38,6 +38,12 @@ spec:
               value: http://gateway.kigawa-net-codingcraft-dev.svc.cluster.local:8080
             - name: WEBSOCKET_BACKEND_KEY
               value: "test"
+          # httpGet の readinessProbe は使わない（2026-12-06）:
+          # wrangler 4.59.1 の既知バグ Error inside ProxyWorker が
+          # 5秒間隔の httpGet probe で発火し、wrangler dev が exit 1 して
+          # CrashLoopBackOff になる（cloudflare/workers-sdk#15252 で修正済み、
+          # 4.59.1 は未修正）。tcpSocket は HTTP を介さないので発火しない。
+          # wrangler を >= 修正版に上げたら httpGet に戻せる。
           readinessProbe:
             tcpSocket: 8787
             initialDelaySeconds: 5
