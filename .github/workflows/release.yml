@@ -37,12 +37,6 @@ on:
         required: false
         type: string
         default: '.spec.template.spec.containers[0].image'
-    secrets:
-      HARBOR_PASS:
-        required: true
-      GIT_TOKEN:
-        required: true
-
 jobs:
   release:
     runs-on: ubuntu-latest
