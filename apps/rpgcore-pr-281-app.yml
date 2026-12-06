@@ -22,3 +22,15 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ApplyOutOfSyncOnly=true
+
+  # PR プレビューの minecraft Deployment は velocity プラグイン
+  # (BackendScaler) がプレイヤー接続に応じて 0<->1 でスケールする。
+  # selfHeal が git の replicas: 1 へ引き戻すとコールドスタートが
+  # 1秒で打ち消されるため、replicas だけは差分を無視する。
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: dev-minecraft
+      namespace: onemc-rpgcore-pr-281
+      jsonPointers:
+        - /spec/replicas
