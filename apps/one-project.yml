@@ -31,6 +31,8 @@ spec:
 
   sourceRepos:
     - https://github.com/OneServerMC/*
+    # 読み取り専用 deploy key で参照するリポジトリ（resource-pack）
+    - ssh://git@github.com/OneServerMC/*
 
   namespaceResourceWhitelist:
     - group: "*"
