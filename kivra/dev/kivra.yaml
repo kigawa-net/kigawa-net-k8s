@@ -170,7 +170,7 @@ spec:
             - name: KIVRA_AGENT_REQUIRED_ROLE
               value: "kivra-agent:agent"
             # プロジェクト設定の「Claude アカウント」の選択肢(kivra#601、ADR 0010 追補 9)。
-            # id は agent の KIVRA_AGENT_ALLOWED_CLAUDE_ACCOUNTS と proxy の登録に含まれるものにする。
+            # id は proxy の登録に含める。agent の許可集合は自動でこれを取り込む(未設定の場合。固定するなら KIVRA_AGENT_ALLOWED_CLAUDE_ACCOUNTS)。
             # 止める: この env を外して再デプロイする(選択肢が空になり、設定画面に「未設定」と出る)。
             - name: KIVRA_CLAUDE_ACCOUNTS
               value: '[{"id":"dev-default","label":"Dev (既定の WIF)"}]'
