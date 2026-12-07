@@ -12,10 +12,9 @@ metadata:
     app: fortis
     app.kubernetes.io/name: fortis
 spec:
-  # 移行作業中は 0（recl-data → fortis-data の複製のため両方停止する）。
-  # 完了後は 1 に戻す。2 以上にはしないこと: writer ロックが単一ディレクトリに
+  # 単一ノードのため 1 を維持すること: writer ロックが単一ディレクトリに
   # 1 つしか張れず、2 つ目は起動に失敗する。
-  replicas: 0
+  replicas: 1
   # 単一 writer のため RollingUpdate は使えない（旧 Pod がロックを保持したまま新 Pod が起動し、
   # 'Another durable writer owns replica directory' で死ぬ）。recl 側と同じ理由で Recreate。
   strategy:

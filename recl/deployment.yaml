@@ -6,8 +6,9 @@ metadata:
   labels:
     app: recl
 spec:
-  # 移行作業中は 0。完了後は 1 に戻す（recl 側は fortis-remote で接続する）。
-  replicas: 0
+  # recl 自体はステートレスになった（実データは Fortis 側）が、RollingUpdate の
+  # 同時起動は避けるため Recreate のまま。replicas は 1。
+  replicas: 1
   # RollingUpdate keeps the old pod (writer lock holder) alive until the new one is ready,
   # but the embedded Fortis store refuses a second writer on the same PVC. Stop first, then start.
   strategy:
