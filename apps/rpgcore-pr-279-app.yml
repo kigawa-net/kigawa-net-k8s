@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rpgcore-pr-279
+  namespace: argocd
+spec:
+  project: one
+
+  source:
+    repoURL: https://github.com/OneServerMC/infra.git
+    targetRevision: main
+    path: overlays/pr-279
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: onemc-rpgcore-pr-279
+
+  # velocity(pr-preview-discovery)がアイドル時に replicas を 0 に
+  # 落とす。ArgoCD が git の replicas: 1 に戻そうとすると競合するので、
+  # 差分を無視する(rpgcore-pr-281 と同一)。
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: dev-minecraft
+      namespace: onemc-rpgcore-pr-279
+      jsonPointers:
+        - /spec/replicas
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - RespectIgnoreDifferences=true
