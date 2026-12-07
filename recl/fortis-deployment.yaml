@@ -38,6 +38,10 @@ spec:
         - name: tls
           secret:
             secretName: fortis-server-tls
+        # readOnlyRootFilesystem のため、Netty がネイティブライブラリを展開する
+        # 一時ディレクトリが必要（recl の deployment と同じ理由）。
+        - name: tmp
+          emptyDir: {}
       containers:
         - name: fortis
           image: harbor.kigawa.net/library/fortis-server:latest
@@ -55,6 +59,8 @@ spec:
             - name: tls
               mountPath: /etc/fortis/tls
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
           env:
             - name: FORTIS_DATA_DIR
               value: /var/lib/fortis
