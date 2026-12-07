@@ -23,6 +23,8 @@ spec:
       backoffLimit: 1
       # Ceph の fsync が遅い(約 2.4 秒/4KB)ため、余裕を持たせる
       activeDeadlineSeconds: 1800
+      # 2026-12-07: 終了後の Job を TTL で自動削除し KubeJobFailed を残さない
+      ttlSecondsAfterFinished: 86400
       template:
         metadata:
           labels:

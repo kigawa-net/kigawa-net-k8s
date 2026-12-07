@@ -18,6 +18,8 @@ spec:
     spec:
       backoffLimit: 0
       activeDeadlineSeconds: 600
+      # 2026-12-07: 終了後の Job を TTL で自動削除し KubeJobFailed を残さない
+      ttlSecondsAfterFinished: 600
       template:
         spec:
           serviceAccountName: nextcloud-files-scan-sa

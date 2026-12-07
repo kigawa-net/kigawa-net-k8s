@@ -12,6 +12,11 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
+    spec:
+      backoffLimit: 0
+      # 2026-12-07: hang 対策の期限と、終了後の Job を TTL で自動削除
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 600
       template:
         spec:
           restartPolicy: Never

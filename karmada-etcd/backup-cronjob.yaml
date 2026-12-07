@@ -24,6 +24,8 @@ spec:
     spec:
       backoffLimit: 2
       activeDeadlineSeconds: 900
+      # 2026-12-07: 終了後の Job を TTL で自動削除し KubeJobFailed を残さない
+      ttlSecondsAfterFinished: 86400
       template:
         metadata:
           labels:
