@@ -21,3 +21,16 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ApplyOutOfSyncOnly=true
+
+  # mariadb-operator の autoFailover が spec.replication.primary.podIndex を
+  # 現 primary に合わせて自動で書き換える。それを git の値へ引き戻すと
+  # switchover が往復し、その間 primary が read-only ロックされて書き込みが
+  # 全拒否になる（2026-12-02 と 2026-12-07 に実測、前者は約3.5時間停止）。
+  # podIndex は operator に委ねる。
+  ignoreDifferences:
+    - group: k8s.mariadb.com
+      kind: MariaDB
+      name: vorelis-db-repl
+      namespace: kigawa-net-vorelis
+      jsonPointers:
+        - /spec/replication/primary/podIndex
