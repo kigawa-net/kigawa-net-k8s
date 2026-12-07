@@ -19,7 +19,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: lp
-          image: harbor.kigawa.net/private/portfolio:main-0a48c4a4347e5fc2623499e0e01bb41421a895df
+          image: harbor.kigawa.net/private/portfolio:main-e857969f27183955f4151769d1602166245f6713
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
