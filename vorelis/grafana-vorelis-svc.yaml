@@ -1,0 +1,14 @@
+# vorelis 専用 Grafana。Ingress は付けない（vorelis web の nginx からのみ到達可能）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-vorelis
+  namespace: kigawa-net-vorelis
+spec:
+  selector:
+    app: grafana-vorelis
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+  type: ClusterIP

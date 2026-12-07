@@ -1,0 +1,122 @@
+# vorelis 専用 Grafana。vorelis web の nginx が auth_request で認可し、
+# 許可されたときだけ X-WEBAUTH-USER を渡す（Grafana の auth proxy）。
+# 外部には直接公開せず https://vorelis.kigawa.net/grafana/ 経由のみ。
+# 利用者は Guild の管理者（MANAGE_GUILD / ADMINISTRATOR）だけ（ADR 0050）。
+#
+# 管理者（break-glass）パスワードは Git 管理外の Secret
+# `grafana-vorelis-admin`（キー `admin-password`）。README の手順で作る。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana-vorelis
+  namespace: kigawa-net-vorelis
+spec:
+  # RWO PVC のため同時に 1 Pod。旧 Pod が終了するまで新 Pod を作らない。
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana-vorelis
+  template:
+    metadata:
+      labels:
+        app: grafana-vorelis
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana:10.2.3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            # /grafana/ 配下で配信する（web の nginx がそのパスだけプロキシする）。
+            - name: GF_SERVER_ROOT_URL
+              value: https://vorelis.kigawa.net/grafana/
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+            # 認証は web の nginx が渡す X-WEBAUTH-USER に任せる（追加ログイン不要）。
+            - name: GF_AUTH_PROXY_ENABLED
+              value: "true"
+            - name: GF_AUTH_PROXY_AUTO_SIGN_UP
+              value: "true"
+            - name: GF_AUTH_PROXY_HEADER_NAME
+              value: X-WEBAUTH-USER
+            # ヘッダを伪造できるのは同一クラスタの Pod だけにする
+            # （Pod CIDR と ClusterIP帯）。さらに NetworkPolicy で vorelis-web のみに絞る。
+            - name: GF_AUTH_PROXY_WHITELIST
+              value: 172.16.0.0/16,10.96.0.0/12
+            # 自動作成されるユーザーの既定ロールは Viewer（閲覧のみ）。
+            - name: GF_USERS_DEFAULT_ORG_ROLE
+              value: Viewer
+            - name: GF_USERS_AUTO_SIGN_UP
+              value: "true"
+            # 破壊的操作を減らすため管理者パスワードは Git管理外の Secret から。
+            - name: GF_SECURITY_ADMIN_USER
+              value: admin
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-vorelis-admin
+                  key: admin-password
+            # 外部への問い合わせを止める。
+            - name: GF_ANALYTICS_REPORTING_ENABLED
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES
+              value: "false"
+            - name: GF_NEWS_NEWS_FEED_ENABLED
+              value: "false"
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: storage
+              mountPath: /var/lib/grafana
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/datasources/datasources.yaml
+              subPath: datasources.yaml
+              readOnly: true
+            - name: provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/provider.yaml
+              subPath: dashboards.yaml
+              readOnly: true
+            - name: dashboards
+              mountPath: /etc/grafana/dashboards
+              readOnly: true
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: grafana-vorelis-data
+        - name: provisioning
+          configMap:
+            name: grafana-vorelis-provisioning
+        - name: dashboards
+          configMap:
+            name: grafana-dashboard-vorelis

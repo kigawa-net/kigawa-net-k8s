@@ -1,0 +1,36 @@
+# vorelis 専用 Grafana 用のプロビジョニング（Grafana 本体は Git管理外の
+# Secret `grafana-vorelis-admin` を envで参照する。作成手順は README参照）。
+# 既存の prometheus.kigawa.net の Grafana は触らない。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-vorelis-provisioning
+  namespace: kigawa-net-vorelis
+data:
+  # ダッシュボードの datasource 変数（type: datasource, query: prometheus）が
+  # uid で選べるようにする。uid は既存の prometheus-helm 側と揃える。
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus-helm-kube-prome-prometheus.prometheus:9090/
+        isDefault: true
+        jsonData:
+          httpMethod: POST
+          timeInterval: 30s
+  # 既存のダッシュボード ConfigMap（grafana-dashboard-vorelis）を読み込む。
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: vorelis
+        orgId: 1
+        folder: Vorelis
+        type: file
+        disableDeletion: true
+        editable: false
+        updateIntervalSeconds: 30
+        options:
+          path: /etc/grafana/dashboards
