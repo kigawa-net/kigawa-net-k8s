@@ -1,0 +1,32 @@
+# OpenBao への外部経路。GitHub Actions から到達できなければ、
+# kalender の build-push-server が vars.OPENBAO_ADDR を受け取れない
+# ("Input required and not supplied: url")。
+#
+# DNS は *.kigawa.net のワイルドカードで足りている(infra/docs/ingress-routing.md)。
+# OpenBao は TLS のみで動いている(port 8200)ので、HAProxy Ingress で TLS を
+# 終端してから server-ssl でバックエンドへ HTTPS 接続する(argocd-ingress と同じ
+# 構成)。バックエンド証明書は bao01.kigawa.net 発行なので、ホスト名検証はしない。
+#
+# 戻し方: このファイルを削除して push するだけ(同 App の prune は false)。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openbao
+  namespace: kigawa-net-openbao
+  annotations:
+    haproxy.org/server-ssl: "true"
+    haproxy.org/timeout-client: "5m"
+    haproxy.org/timeout-server: "5m"
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: bao.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: openbao
+                port:
+                  number: 8200
