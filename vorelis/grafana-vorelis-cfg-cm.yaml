@@ -22,12 +22,14 @@ data:
           httpMethod: POST
           timeInterval: 30s
   # 既存のダッシュボード ConfigMap（grafana-dashboard-vorelis）を読み込む。
+  # ダッシュボードのタイトルは "Vorelis"。フォルダ名と同名にすると Grafana が
+  # 「Dashboard name cannot be the same as folder」で読み込みを拒否するので揃えない。
   dashboards.yaml: |
     apiVersion: 1
     providers:
       - name: vorelis
         orgId: 1
-        folder: Vorelis
+        folder: Vorelis Monitoring
         type: file
         disableDeletion: true
         editable: false
