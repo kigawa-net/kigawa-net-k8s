@@ -22,8 +22,16 @@ spec:
       - CreateNamespace=true
       - ApplyOutOfSyncOnly=true
 
-  # 2026-12-07 緊急復旧: PR #100 の適用で spec podIndex が 0→1 に変わり
-  # switchover が発火したが replica-2 の GTID 乖離で完了せず read-only 停滞した。
-  # 現 primary は 0 のままなので、一時的に ignore を外して spec を 0 に戻す。
-  # 復旧後は ignore を再追加する（恒常的に外すと autoFailover と往復する）。
-  # TODO(復旧後): ignoreDifferences を再追加する。
+  # mariadb-operator の autoFailover や手動切替えで spec podIndex が変わっても、
+  # ArgoCD が git の値へ引き戻して switchover を往復させないための除外。
+  # 注意: 除外は差分検出のみで、他項目の変更で MariaDB 全体が apply されると
+  # podIndex も git 値で上書きされる（2026-12-07 PR #100 で 0→1 になり
+  # replica-2 の GTID 乖離で switchover が停滞し read-only になった）。
+  # MariaDB yaml を触るときは podIndex が現 primary と一致していること。
+  ignoreDifferences:
+    - group: k8s.mariadb.com
+      kind: MariaDB
+      name: vorelis-db-repl
+      namespace: kigawa-net-vorelis
+      jsonPointers:
+        - /spec/replication/primary/podIndex
