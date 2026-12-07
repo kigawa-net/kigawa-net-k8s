@@ -36,9 +36,8 @@ spec:
         - name: fortis-client-tls
           secret:
             secretName: fortis-client-tls
-      # NOTE: the old embedded-store PVC (recl-data) is intentionally NOT mounted here.
-      # Storage is remote now; recl-data is retained in-cluster only as the pre-migration
-      # copy for rollback (to roll back, restore RECL_STORAGE=fortis + the data mount).
+      # Storage is remote now; the old embedded-store PVC (recl-data) was removed
+      # after the migration was verified (2026-12-08).
       containers:
         - name: recl
           image: harbor.kigawa.net/library/recl:80cfe44010d2f9f0029251ff5859bb0348f7488a
@@ -66,7 +65,6 @@ spec:
             - name: RECL_PUBLIC_URL
               value: "https://recl.kigawa.net"
             # Fortis runs as a separate Pod now (see fortis-deployment.yaml).
-            # The old embedded data (recl-data PVC) is kept only for rollback.
             - name: RECL_STORAGE
               value: "fortis-remote"
             - name: RECL_FORTIS_NODES
