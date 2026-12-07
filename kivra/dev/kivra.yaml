@@ -288,6 +288,12 @@ spec:
             # test のソースだけで、Dockerfile は変えられない)。戻すには value を "test,build" にする。
             - name: KIVRA_SELFDEV_AUTOMERGE_REQUIRED_CHECKS
               value: "test"
+            # GitHub/Forgejo API の1リクエストの総タイムアウト(kivra#72)。既定 30000ms。
+            # squash merge は重い書き込みで、混雑した Forgejo では46秒かかって 200 OK を返した。
+            # 30秒で切れると応答が Unknown になり、自動マージが MERGE_UNKNOWN で halt する
+            # (PR は実際にはマージ成功)。値を外すと既定の 30000ms に戻る。
+            - name: KIVRA_GITHUB_REQUEST_TIMEOUT_MILLIS
+              value: "120000"
             # 自己開発 PR の AI レビュー(kivra#436)。PR にコメントを 1 件投稿するだけで、承認・マージはしない。自動マージ判定にはまだ接続していない。
             # モデルは registry の claude-haiku-5-5。上限は既定(1 時間 5 件、PR あたり 2 回、差分 60000 バイト)。
             # 止める: この env を外すか false にして再デプロイする(投稿済みのコメントは消えない)。
