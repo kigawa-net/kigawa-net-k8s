@@ -10,13 +10,17 @@ spec:
     - host: codingcraft-dev.kigawa.net
       http:
         paths:
+          # /api/ は frontend に渡す（2026-12-07 修正）:
+          # frontend の nginx が `rewrite ^/api(.*)$ $1` でプレフィックスを
+          # 削除してから backend へプロキシする。ingress が backend に直接
+          # 渡すと /api/auth/me がそのまま届いて 404 になっていた。
           - path: /api/
             pathType: Prefix
             backend:
               service:
-                name: backend
+                name: frontend
                 port:
-                  number: 8787
+                  number: 80
           - path: /
             pathType: Prefix
             backend:
