@@ -26,6 +26,10 @@ spec:
     metadata:
       labels:
         app: grafana-vorelis
+      annotations:
+        # provisioning ConfigMap を変更したらこの番号を上げる（Grafana は
+        # provider の設定を起動時にしか読まないため、番号の変更で Pod を作り直す）。
+        grafana-vorelis.kigawa.net/config-rev: "1"
     spec:
       securityContext:
         runAsNonRoot: true
