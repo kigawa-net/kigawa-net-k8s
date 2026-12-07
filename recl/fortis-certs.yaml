@@ -17,6 +17,9 @@ spec:
   privateKey:
     algorithm: ECDSA
     size: 256
+    # Fortis のローダは PKCS#8 ("BEGIN PRIVATE KEY") のみ読む。既定の PKCS1/SEC1
+    # ("BEGIN EC PRIVATE KEY") では起動に失敗する。
+    encoding: PKCS8
   usages:
     - server auth
     - digital signature
@@ -39,6 +42,7 @@ spec:
   privateKey:
     algorithm: ECDSA
     size: 256
+    encoding: PKCS8
   usages:
     - client auth
     - digital signature
