@@ -1,0 +1,41 @@
+# Fortis KV サーバと recl のクライアント証明書を同一の内部 CA から発行する。
+#
+# 識別子は DNS ではなく URI SAN（docs/kv-api-protocol.md 2 節）なので Let's Encrypt は使えない。
+# cert-manager の Certificate は secret を同一 namespace にしか作れず、CA の署名には秘密鍵が要るため、
+# Fortis は recl と同じ namespace に置く（Pod / PVC の分離は維持される。専用 namespace に分けるには
+# cert-manager の ClusterIssuer 化が要る → docs/fortis-remote.md の残件）。
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: fortis-selfsigned
+  namespace: kigawa-net-recl
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: fortis-ca
+  namespace: kigawa-net-recl
+spec:
+  isCA: true
+  commonName: fortis-internal-ca
+  secretName: fortis-ca
+  duration: 87600h # 10y
+  renewBefore: 8760h # 1y
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: fortis-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: fortis-ca
+  namespace: kigawa-net-recl
+spec:
+  ca:
+    secretName: fortis-ca
