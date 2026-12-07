@@ -24,10 +24,10 @@ spec:
     semiSyncEnabled: false
     syncBinlog: 1
     primary:
-      # podIndex は autoFailover が現 primary に合わせて自動更新する。
-      # ArgoCD は apps/vorelis-app.yml の ignoreDifferences でこの差分を無視する
-      # （2026-12-07 PR #78。無いと引き戻しで switchover が往復する）。
-      podIndex: 1
+      # 2026-12-07: PR #100 適用で spec が 0→1 に変わり switchover が発火したが
+      # 完了せず read-only のまま停滞したため、現 primary の 0 に戻す。
+      # spec と currentPrimary が一致すれば切替えは発生しない。
+      podIndex: 0
       autoFailover: true
       # agent の probe タイムアウト等の一時的な NotReady で即 failover すると
       # switchover 中の read-only ロックで書き込みが止まる。
