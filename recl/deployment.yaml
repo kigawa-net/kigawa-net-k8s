@@ -33,7 +33,7 @@ spec:
             claimName: recl-data
       containers:
         - name: recl
-          image: harbor.kigawa.net/library/recl:be53b32bdf37850159a2d6c0a4970d204101d3d9
+          image: harbor.kigawa.net/library/recl:3d802cda167863b2da9d8f6ee09a310f77693d07
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
