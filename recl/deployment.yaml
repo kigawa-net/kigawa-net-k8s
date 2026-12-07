@@ -7,6 +7,10 @@ metadata:
     app: recl
 spec:
   replicas: 1
+  # RollingUpdate keeps the old pod (writer lock holder) alive until the new one is ready,
+  # but the embedded Fortis store refuses a second writer on the same PVC. Stop first, then start.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: recl
