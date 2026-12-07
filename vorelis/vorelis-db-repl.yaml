@@ -14,17 +14,25 @@ spec:
   rootPasswordSecretKeyRef:
     name: vorelis-db
     key: root-pass
+  # operator が既定で付与する不変フィールドを明示。
+  # 省略すると server dry-run が null 扱いで immutable エラーになる（2026-12-07 実測）。
+  rootEmptyPassword: false
+  serviceAccountName: vorelis-db-repl
   replication:
     enabled: true
     gtidStrictMode: true
     semiSyncEnabled: false
     syncBinlog: 1
     primary:
-      # 現 primary に合わせる。無いと既定 0 になり、ArgoCD の再適用で
-      # autoFailover 後の podIndex が 0 に戻され switchover ループする（2026-12-02 実測）
+      # podIndex は autoFailover が現 primary に合わせて自動更新する。
+      # ArgoCD は apps/vorelis-app.yml の ignoreDifferences でこの差分を無視する
+      # （2026-12-07 PR #78。無いと引き戻しで switchover が往復する）。
       podIndex: 1
       autoFailover: true
-      autoFailoverDelay: 10s
+      # agent の probe タイムアウト等の一時的な NotReady で即 failover すると
+      # switchover 中の read-only ロックで書き込みが止まる。
+      # 2026-12-07 は約40分おきに発火したため 60s に緩和する。
+      autoFailoverDelay: 60s
     replica:
       gtid: CurrentPos
       connectionRetrySeconds: 10
@@ -48,6 +56,7 @@ spec:
     timeoutSeconds: 10
     failureThreshold: 10
   storage:
+    ephemeral: false
     size: 2Gi
     storageClassName: rook-ceph-rbd
   resources:
