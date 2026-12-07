@@ -14,6 +14,10 @@ spec:
   rootPasswordSecretKeyRef:
     name: vorelis-db
     key: root-pass
+  # operator が既定で付与する不変フィールドを明示。
+  # 省略すると server dry-run が null 扱いで immutable エラーになる（2026-12-07 実測）。
+  rootEmptyPassword: false
+  serviceAccountName: vorelis-db-repl
   replication:
     enabled: true
     gtidStrictMode: true
@@ -52,6 +56,7 @@ spec:
     timeoutSeconds: 10
     failureThreshold: 10
   storage:
+    ephemeral: false
     size: 2Gi
     storageClassName: rook-ceph-rbd
   resources:
