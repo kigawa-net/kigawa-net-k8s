@@ -6,7 +6,8 @@ metadata:
   labels:
     app: recl
 spec:
-  replicas: 1
+  # 移行作業中は 0。完了後は 1 に戻す（recl 側は fortis-remote で接続する）。
+  replicas: 0
   # RollingUpdate keeps the old pod (writer lock holder) alive until the new one is ready,
   # but the embedded Fortis store refuses a second writer on the same PVC. Stop first, then start.
   strategy:
@@ -20,7 +21,7 @@ spec:
         app: recl
     spec:
       securityContext:
-        # The image runs as uid 10001; the Fortis data volume must be group-writable.
+        # The image runs as uid 10001.
         fsGroup: 10001
         fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
@@ -28,9 +29,15 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        - name: data
-          persistentVolumeClaim:
-            claimName: recl-data
+        # mTLS client identity for the Fortis KV API (SAN fortis://client/recl).
+        # Secret is issued by cert-manager (see fortis-certs.yaml); ca.crt is the
+        # internal CA that also signed the server certificate.
+        - name: fortis-client-tls
+          secret:
+            secretName: fortis-client-tls
+      # NOTE: the old embedded-store PVC (recl-data) is intentionally NOT mounted here.
+      # Storage is remote now; recl-data is retained in-cluster only as the pre-migration
+      # copy for rollback (to roll back, restore RECL_STORAGE=fortis + the data mount).
       containers:
         - name: recl
           image: harbor.kigawa.net/library/recl:3d802cda167863b2da9d8f6ee09a310f77693d07
@@ -41,8 +48,9 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: data
-              mountPath: /var/lib/recl
+            - name: fortis-client-tls
+              mountPath: /etc/fortis-client
+              readOnly: true
           env:
             - name: PORT
               value: "8080"
@@ -56,11 +64,20 @@ spec:
               value: "kigawa-net"
             - name: RECL_PUBLIC_URL
               value: "https://recl.kigawa.net"
-            # Single embedded Fortis node; replicas must stay 1 (writer lock).
+            # Fortis runs as a separate Pod now (see fortis-deployment.yaml).
+            # The old embedded data (recl-data PVC) is kept only for rollback.
             - name: RECL_STORAGE
-              value: "fortis"
-            - name: RECL_FORTIS_DIR
-              value: "/var/lib/recl/fortis"
+              value: "fortis-remote"
+            - name: RECL_FORTIS_NODES
+              value: "kv-server=fortis.kigawa-net-recl.svc.cluster.local:7443"
+            - name: RECL_FORTIS_NODE_ID
+              value: "kv-server"
+            - name: RECL_FORTIS_CA
+              value: "/etc/fortis-client/ca.crt"
+            - name: RECL_FORTIS_CLIENT_CERT
+              value: "/etc/fortis-client/tls.crt"
+            - name: RECL_FORTIS_CLIENT_KEY
+              value: "/etc/fortis-client/tls.key"
           livenessProbe:
             httpGet:
               path: /health
