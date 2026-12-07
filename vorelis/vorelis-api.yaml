@@ -90,10 +90,13 @@ spec:
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
+            # 2026-12-07: SMR Ceph で DB 応答が遅く 1s タイムアウトで誤再起動するため緩和
+            timeoutSeconds: 5
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 20
             failureThreshold: 3
+            timeoutSeconds: 5
           resources:
             requests:
               memory: "256Mi"
