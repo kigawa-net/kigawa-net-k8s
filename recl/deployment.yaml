@@ -41,7 +41,7 @@ spec:
       # copy for rollback (to roll back, restore RECL_STORAGE=fortis + the data mount).
       containers:
         - name: recl
-          image: harbor.kigawa.net/library/recl:3d802cda167863b2da9d8f6ee09a310f77693d07
+          image: harbor.kigawa.net/library/recl:80cfe44010d2f9f0029251ff5859bb0348f7488a
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
