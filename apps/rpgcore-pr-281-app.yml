@@ -22,6 +22,12 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ApplyOutOfSyncOnly=true
+      # ignoreDifferences は差分判定にしか効かず、同期時は git の desired
+      # (replicas: 1) がそのまま適用されてしまう(ArgoCD の仕様)。このオプション
+      # が無いと image digest の更新ごとに idle で 0 に落とされたプレビューが
+      # 1 へ戻され、world-installer が約15GiBをノードディスクに再取得していた
+      # (kigawa-net/kigawa-net-k8s#82)。
+      - RespectIgnoreDifferences=true
 
   # PR プレビューの minecraft Deployment は velocity プラグイン
   # (BackendScaler) がプレイヤー接続に応じて 0<->1 でスケールする。
