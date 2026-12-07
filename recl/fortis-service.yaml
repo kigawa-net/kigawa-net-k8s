@@ -1,0 +1,23 @@
+# Fortis KV API（QUIC = UDP）と health。recl は同一 namespace から
+# fortis.kigawa-net-recl.svc:7443 で接続する。
+apiVersion: v1
+kind: Service
+metadata:
+  name: fortis
+  namespace: kigawa-net-recl
+  labels:
+    app: fortis
+    app.kubernetes.io/name: fortis
+spec:
+  selector:
+    app: fortis
+  ports:
+    - name: kv
+      port: 7443
+      targetPort: kv
+      protocol: UDP
+    - name: health
+      port: 8081
+      targetPort: health
+      protocol: TCP
+  type: ClusterIP

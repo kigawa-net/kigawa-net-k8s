@@ -1,0 +1,16 @@
+# Fortis KV サーバのレプリカディレクトリ（Raft log / state / snapshot）。
+# 単一 writer のため RWO のまま（writer ロックと整合）。recl の data PVC とは別。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fortis-data
+  namespace: kigawa-net-recl
+  labels:
+    app.kubernetes.io/name: fortis
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 1Gi
