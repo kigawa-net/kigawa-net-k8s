@@ -5,10 +5,9 @@ metadata:
   namespace: kigawa-net-vorelis
 spec:
   image: mariadb:11
-  # 2026-12-08: replica-2 が GTID 乖離（0-11-10796 vs primary 0-10-11333）で
-  # switchover の wait-sync を永久停滞させるため、一旦 2 に落として乖離 Pod を除去する。
-  # 復旧後に 3 に戻す（bootstrapFrom 物理バックアップで再参加）。
-  replicas: 2
+  # 2026-12-08: 乖離 replica-2 を除去済み（PR #119 で一時 2 replicas）。
+  # bootstrapFrom 物理バックアップで健全な状態から再参加させる。
+  replicas: 3
   database: vorelis
   username: vorelis
   passwordSecretKeyRef:
