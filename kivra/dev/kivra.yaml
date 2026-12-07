@@ -301,6 +301,11 @@ spec:
               value: "true"
             - name: KIVRA_SELFDEV_PR_REVIEW_MODEL
               value: "claude-haiku-5-5"
+            # PR あたりのレビュー上限を 4 回に上げる(既定 2 回)。main の並行 push で PR が複数回リベースされると
+            # head が変わるたびにレビューが1回消費され、2 回で打ち切られて自動マージが REVIEW_PENDING のまま止まる
+            # (2026-12-07 の PR #74 が該当)。1 時間 5 件の上限はそのまま。外すと既定の 2 回に戻る。
+            - name: KIVRA_SELFDEV_PR_REVIEW_MAX_PER_PR
+              value: "4"
             # 自己修復(kivra#437, #438)。第 1 段: 自己開発の失敗(Run の FAILED の理由コード、ブレーカー開放)を検知し、GitHub Issue を 1 件だけ起票する(1 時間 2 件まで)。
             # 第 2 段: 起票した Issue だけを Task として投入し、Draft PR まで進める(マージ・承認はしない)。同時 1 件。既存の承認設定・予算・ブレーカー・日次上限を通る。
             # 止める: この 2 つの env を外すか false にして再デプロイする(起票済みの Issue と Draft PR は消えない)。
