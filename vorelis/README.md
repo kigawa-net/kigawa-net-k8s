@@ -23,6 +23,9 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | `vorelis-pdb.yaml` | API/Web の PodDisruptionBudget（minAvailable 1） |
 | `vorelis-backup-cronjob.yaml` | 日次の DB ダンプを S3（`vorelis-backups`）へ |
 | `vorelis-db-metrics.yaml` | mysqld-exporter（各 DB Pod の遅延・接続数）。Secret は Git 管理外 |
+| `grafana-vorelis-deploy.yaml` + `-svc` + `-pvc` | vorelis 専用 Grafana（`/grafana/`、Guild 管理者のみ閲覧可） |
+| `grafana-vorelis-cfg-cm.yaml` | Grafana の datasource / ダッシュボードの provisioning |
+| `grafana-vorelis-netpol.yaml` | Grafana への到達を vorelis web Pod のみに限定 |
 | `../apps/vorelis-app.yml` | ArgoCD Application |
 
 ## デプロイ前の準備
@@ -140,6 +143,42 @@ Bitwarden で管理する場合は、`vorelis-secrets-bws.yaml` の `vorelis-app
 `vorelis.kigawa.net/role: bot` ラベルを付けた Pod は、Service `vorelis-bot` と ServiceMonitor
 `vorelis-bot` がまとめてスクレイプする。DB の `recording_leases` がチャンネル単位で二重録音を防ぐが、
 同じトークンを複数 Deployment に設定しないこと。
+
+## Grafana（ダッシュボード）
+
+`https://vorelis.kigawa.net/grafana/` に vorelis 専用の Grafana を配信する
+（既存の prometheus.kigawa.net の Grafana は無改変。設計は vorelis の ADR 0050）。
+
+- 認可は vorelis web の nginx が `auth_request` で `GET /api/v1/grafana/auth` に問い合わせる。
+  セッションが無いと 401 → Discord ログインへ、Guild の管理権限が無いと 403、
+  許可されると 204 + `X-WEBAUTH-USER` が Grafana の auth proxy へ渡る（追加ログイン不要）。
+- ロールは Viewer（閲覧のみ）。NetworkPolicy `grafana-vorelis` で vorelis web の Pod からのみ到達可能。
+- ダッシュボードは ConfigMap `grafana-vorelis-provisioning` が
+  `grafana-dashboard-vorelis` を file provisioning で読み込む。datasource は uid `prometheus`。
+
+### 管理者パスワード（Git 管理外）
+
+Secret `grafana-vorelis-admin`（キー `admin-password`）はマニフェストに無い。初回に作る:
+
+```sh
+kubectl --context prod -n kigawa-net-vorelis create secret generic grafana-vorelis-admin \
+  --from-literal=admin-password="$(openssl rand -base64 24)"
+```
+
+無くした/作り直すときは Grafana を一度停止してリセットする:
+
+```sh
+kubectl --context prod -n kigawa-net-vorelis exec deploy/grafana-vorelis -- \
+  grafana-cli admin reset-admin '<新しいパスワード>'
+```
+
+### 確認
+
+```sh
+# 外部経路（Cloudflare を通る）。未ログインなら 302 が返れば認可が効いている
+curl --resolve vorelis.kigawa.net:443:<Cloudflare の IP> -sI https://vorelis.kigawa.net/grafana/
+kubectl --context prod -n kigawa-net-vorelis get pods -l app=grafana-vorelis
+```
 
 ## 注意
 

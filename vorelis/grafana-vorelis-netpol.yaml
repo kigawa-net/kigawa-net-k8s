@@ -1,0 +1,22 @@
+# Grafana への到達を vorelis web の Pod だけに限定する。
+# auth proxy のヘッダ（X-WEBAUTH-USER）を伪造できる主体をクラスタ内でも絞る二重防御。
+# （Ingress は付けていないので外部からはこの Pod に直接届かない）
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-vorelis
+  namespace: kigawa-net-vorelis
+spec:
+  podSelector:
+    matchLabels:
+      app: grafana-vorelis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: vorelis-web
+      ports:
+        - protocol: TCP
+          port: 3000

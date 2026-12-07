@@ -48,6 +48,14 @@ spec:
               value: vorelis-api:8080
             - name: VORELIS_WEB_CONNECT_SRC
               value: https://vorelis.kigawa.net
+            # /grafana/ のプロキシ先（Grafana 専用インスタンス）。リクエストごとに
+            # 名前解決するため FQDN で渡す（短縮名は nginx のリゾルバが解けない）。
+            # Grafana が無くても web は起動し、/grafana/ だけ 502 になる。
+            - name: VORELIS_GRAFANA_UPSTREAM
+              value: grafana-vorelis.kigawa-net-vorelis.svc.cluster.local:3000
+            # 上記とセット。クラスタ DNS の Service IP（kube-dns）。
+            - name: VORELIS_NGINX_RESOLVER
+              value: 10.96.0.10
           # 終了通知から実際に停止するまで待ち、エンドポイントから外れる猶予を作る。
           lifecycle:
             preStop:
