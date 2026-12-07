@@ -11,9 +11,13 @@ metadata:
   name: grafana-vorelis
   namespace: kigawa-net-vorelis
 spec:
-  # RWO PVC のため同時に 1 Pod。旧 Pod が終了するまで新 Pod を作らない。
+  # 1 レプリカ。grafana.db は emptyDir（下の volumes のコメント参照）なので
+  # 同時起動しても破損しない。入れ替え中も絶やさない。
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   replicas: 1
   selector:
     matchLabels:
@@ -85,6 +89,12 @@ spec:
             httpGet: { path: /api/health, port: http }
             initialDelaySeconds: 30
             periodSeconds: 20
+          # 初回の DB マイグレーションはディスクが遅いと数分かかる。
+          # startupProbe がある間は liveness を抑えるので、先に殺されなくなる。
+          startupProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
           resources:
             requests:
               memory: "128Mi"
@@ -111,9 +121,12 @@ spec:
               mountPath: /etc/grafana/dashboards
               readOnly: true
       volumes:
+        # grafana.db は ephemeral でよい（ユーザーは auth proxy が毎回自動作成、
+        # ダッシュボードは ConfigMap から provision、管理者パスワードは env）。
+        # RBD に置くと Ceph の遅延の影響をそのまま受ける（実測 50 MiB fsync で 45 秒、
+        # 初回マイグレーションが完了しなかった）ので載せない。
         - name: storage
-          persistentVolumeClaim:
-            claimName: grafana-vorelis-data
+          emptyDir: {}
         - name: provisioning
           configMap:
             name: grafana-vorelis-provisioning

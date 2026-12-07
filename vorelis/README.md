@@ -23,7 +23,7 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | `vorelis-pdb.yaml` | API/Web の PodDisruptionBudget（minAvailable 1） |
 | `vorelis-backup-cronjob.yaml` | 日次の DB ダンプを S3（`vorelis-backups`）へ |
 | `vorelis-db-metrics.yaml` | mysqld-exporter（各 DB Pod の遅延・接続数）。Secret は Git 管理外 |
-| `grafana-vorelis-deploy.yaml` + `-svc` + `-pvc` | vorelis 専用 Grafana（`/grafana/`、Guild 管理者のみ閲覧可） |
+| `grafana-vorelis-deploy.yaml` + `-svc` | vorelis 専用 Grafana（`/grafana/`、Guild 管理者のみ閲覧可。DB は emptyDir） |
 | `grafana-vorelis-cfg-cm.yaml` | Grafana の datasource / ダッシュボードの provisioning |
 | `grafana-vorelis-netpol.yaml` | Grafana への到達を vorelis web Pod のみに限定 |
 | `../apps/vorelis-app.yml` | ArgoCD Application |
@@ -155,6 +155,10 @@ Bitwarden で管理する場合は、`vorelis-secrets-bws.yaml` の `vorelis-app
 - ロールは Viewer（閲覧のみ）。NetworkPolicy `grafana-vorelis` で vorelis web の Pod からのみ到達可能。
 - ダッシュボードは ConfigMap `grafana-vorelis-provisioning` が
   `grafana-dashboard-vorelis` を file provisioning で読み込む。datasource は uid `prometheus`。
+- `grafana.db` は **emptyDir**（RBD に載せない）。ユーザーは auth proxy が毎回自動作成し、
+  ダッシュボードは ConfigMap 由来で、管理者パスワードも env なので失っても即座に復元できる。
+  RBD に置いた場合、Ceph の遅延で初回マイグレーションが完了せず liveness に殺されていた
+  （実測 50 MiB fsync で 45 秒）。
 
 ### 管理者パスワード（Git 管理外）
 
