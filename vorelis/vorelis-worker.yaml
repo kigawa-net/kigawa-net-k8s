@@ -37,10 +37,6 @@ spec:
             # 既定はコンテナ limit の 25% しかヒープに使わない。ミックスのピークに合わせる。
             - name: JAVA_OPTS
               value: "-XX:MaxRAMPercentage=75"
-            # A/B 計測用。密音声化後の per-track 転写を評価する一時設定（2026-12-07）。
-            # 計測後は false に戻す。
-            - name: VORELIS_STT_PER_TRACK
-              value: "true"
             - name: VORELIS_DB_PASSWORD
               valueFrom:
                 secretKeyRef: { name: vorelis-db, key: pass }
