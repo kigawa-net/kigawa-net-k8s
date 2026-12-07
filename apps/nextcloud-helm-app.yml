@@ -277,11 +277,28 @@ spec:
           cronjob:
             schedule: "*/5 * * * *"
             successfulJobsHistoryLimit: 3
-            failedJobsHistoryLimit: 5
-            backoffLimit: 3
+            failedJobsHistoryLimit: 2
+            backoffLimit: 1
+            activeDeadlineSeconds: 600
             securityContext:
               runAsUser: 33
               runAsGroup: 33
+            # 2026-12-07: アプリ用 PVC が RWO のため、cron の Pod を
+            # nextcloud アプリと同じノードに固定する（Multi-Attach 回避）
+            affinity:
+              podAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/name
+                          operator: In
+                          values:
+                            - nextcloud
+                        - key: app.kubernetes.io/component
+                          operator: In
+                          values:
+                            - app
+                    topologyKey: kubernetes.io/hostname
 
 
   destination:
