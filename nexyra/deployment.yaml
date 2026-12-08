@@ -49,7 +49,7 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         seccompProfile:
-          type: RuntimeDefault
+          type: Unconfined
       containers:
         - name: nexyra
           image: harbor.kigawa.net/private/nexyra:main-1fd001a
