@@ -49,7 +49,7 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         seccompProfile:
-          type: Unconfined
+          type: RuntimeDefault
       containers:
         - name: nexyra
           image: harbor.kigawa.net/private/nexyra:main-ccb6f79
@@ -96,8 +96,6 @@ spec:
           volumeMounts:
             - name: models
               mountPath: /models/nexyra
-            - name: nvidia-caps
-              mountPath: /dev/nvidia-caps
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -105,7 +103,3 @@ spec:
       volumes:
         - name: models
           emptyDir: {}
-        - name: nvidia-caps
-          hostPath:
-            path: /dev/nvidia-caps
-            type: Directory
