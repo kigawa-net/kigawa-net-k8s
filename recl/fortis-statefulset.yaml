@@ -22,8 +22,13 @@ spec:
   serviceName: fortis-headless
   # 3 voter（quorum 2）。replicas を変えるときは下の wrapper の台数と証明書も足す。
   replicas: 3
-  # Pod ごとに独立 PVC（volumeClaimTemplates）なので RollingUpdate でよい。
-  # 旧 Deployment のような共有ロックは無い。
+  # ラベルの注意: 旧単一ノード Deployment（削除済み）の Service selector（`app: fortis`）に
+  # 引っかからないよう、新クラスタは `app: fortis-ha` で分離した。削除後の `fortis` Service も
+  # こちらを向いている（readiness はリーダーのみ 200）。
+  #
+  # ロールアウトの注意: readiness がリーダーのみ 200 のため、RollingUpdate は新しい Pod が
+  # Ready にならず止まる。テンプレート変更時は Pod を手動で作り直す（1 台ずつ消し、
+  # quorum 2/3 を保つ。データは Pod 別 PVC に残る）。
   updateStrategy:
     type: RollingUpdate
   # Parallel が必須: OrderedReady だと fortis-ha-0 が Ready になるまで 1・2 を作らず、

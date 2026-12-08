@@ -1,35 +1,10 @@
-# Fortis の KV API 用証明書（mTLS）。
+# Fortis のクライアント証明書（mTLS。recl と backup/restore が使う）。
 #
-# - サーバ: SAN に fortis://raft/<nodeId> を 1 つ。クライアントは接続先 nodeId と照合する
-# - クライアント: SAN に fortis://client/<principal> を 1 つ。サーバが principal を導出する
+# SAN に fortis://client/<principal> を 1 つ。サーバが principal を導出する。
+# cert-manager が発行した secret に ca.crt（署名した内部 CA）が同梱されるので、
+# FORTIS_TLS_CA と RECL_FORTIS_CA は secret 内の ca.crt を指す。
 #
-# どちらも cert-manager が発行した secret に ca.crt（署名した内部 CA）が同梱されるので、
-# FORTIS_TLS_CA と RECL_FORTIS_CA はそれぞれの secret 内の ca.crt を指す。
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: fortis-server-tls
-  namespace: kigawa-net-recl
-spec:
-  secretName: fortis-server-tls
-  duration: 8760h # 1y
-  renewBefore: 720h # 30d
-  privateKey:
-    algorithm: ECDSA
-    size: 256
-    # Fortis のローダは PKCS#8 ("BEGIN PRIVATE KEY") のみ読む。既定の PKCS1/SEC1
-    # ("BEGIN EC PRIVATE KEY") では起動に失敗する。
-    encoding: PKCS8
-  usages:
-    - server auth
-    - digital signature
-  uris:
-    - fortis://raft/kv-server
-  issuerRef:
-    name: fortis-ca
-    kind: Issuer
-    group: cert-manager.io
----
+# ノード別ピア証明書は fortis-cluster-certs.yaml（StatefulSet 用）。
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
