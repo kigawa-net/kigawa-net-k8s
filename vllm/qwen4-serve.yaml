@@ -61,7 +61,7 @@ spec:
       containers:
         - name: qwen4
           image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12973
-          command: ["llama-server"]
+          command: ["/app/llama-server"]
           args:
             - --model
             - /models/qwen4/Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00001-of-00002.gguf
