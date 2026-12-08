@@ -42,7 +42,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: kivra-agent-proxy
-          image: harbor.kigawa.net/library/kivra-agent-proxy:main-051eaf88bbc3920e350f12c70732ce10d720e4b5
+          image: harbor.kigawa.net/library/kivra-agent-proxy:main-e52c923919914161b346b2a6272b32ebdf49aec2
           imagePullPolicy: IfNotPresent
           ports:
             - name: proxy
