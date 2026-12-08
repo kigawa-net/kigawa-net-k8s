@@ -6,24 +6,6 @@ metadata:
 data:
   config.yaml: |
     model_list:
-      - model_name: production-llm
-        litellm_params:
-          model: openai/production-llm
-          api_base: http://vllm-openai-service.kigawa-net-llm.svc.cluster.local/v1
-          # 並列数の制限(max_parallel_requests)は、つけない。つけると、超えた要求は 429 で拒否され、
-          # 再試行(約 7.5 秒間隔)で待つことになり、到着順にならない(順番が入れ替わり、待ちが長くなる人が出る)。
-          # 全要求を、そのまま vLLM に渡す。vLLM は continuous batching で要求を束ねて処理し、
-          # 同時実行数は --max-num-seqs(4)で抑えるので、GPU・メモリへの負荷は、増えない。
-          # LiteLLM より手前の ingress・oauth2-proxy・リレー・OpenCode に短いタイムアウトがあると、先に接続が切れる。
-          api_key: os.environ/VLLM_API_KEY
-          # litellm_settings.request_timeout はデプロイメント単位の timeout に反映されず、ログ上は
-          # "Deployment Info: request_timeout: None / timeout: None / stream_timeout: None" になっている。
-          # その状態で「Timeout on reading data from socket」(APITimeoutError)が多発しているため、ここで明示する。
-          # vLLM のキューイングで最初のバイトが来ない時間を見込み、通常応答とストリームの両方で最大 8 時間待つ。
-          timeout: 28800
-          stream_timeout: 28800
-          # 上流 SDK 内の即時再試行を止め、間隔を空ける再試行は Router に任せる。
-          max_retries: 0
       - model_name: nexyra-kotova
         litellm_params:
           model: openai/nexyra-kotova

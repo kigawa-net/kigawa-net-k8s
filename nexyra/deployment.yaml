@@ -15,6 +15,15 @@ spec:
       labels:
         app: nexyra
     spec:
+      runtimeClassName: nvidia
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k8s-worker5"]
       imagePullSecrets:
         - name: harbor-registry
       initContainers:
@@ -72,9 +81,11 @@ spec:
             requests:
               cpu: 50m
               memory: 128Mi
+              nvidia.com/gpu: "2"
             limits:
               cpu: "1"
               memory: 512Mi
+              nvidia.com/gpu: "2"
           volumeMounts:
             - name: models
               mountPath: /models/nexyra
