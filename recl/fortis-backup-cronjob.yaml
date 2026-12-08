@@ -1,0 +1,134 @@
+# Fortis KV(単一ノード)の毎日のダンプ。毎日 03:00 JST。
+#
+# - backup CLI(/opt/fortis-backup/bin/backup。fortis-server イメージに同梱)が revision 固定の
+#   フルスキャンで読むだけ(サーバは止めない、書き込まない)。
+# - 保存: 別 PVC(fortis-backup-pvc)の /backup/fortis-YYYYmmdd-HHMMSS.jsonl。直近 7 世代を残す。
+# - ダンプ後の検査は CLI が行う(書き出したものを読み直して形式・件数・完了マーカーを検証)。
+#   どれか失敗したら Job を失敗させ、ファイルは残さない。
+# - 資格情報は Secret fortis-client-tls(クライアント証明書。SAN fortis://client/recl。
+#   サーバの FORTIS_ALLOWED_PRINCIPALS=recl で許可されるもの)を使う。
+# - 保存先 A の限界: Ceph 障害時は本体と同時に失われる。
+# - リストア試験: fortis-restore-test-cronjob.yaml(手動実行)。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fortis-backup-cj
+  namespace: kigawa-net-recl
+  labels:
+    app: fortis-backup
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Asia/Tokyo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      # Ceph の fsync が遅いため、余裕を持たせる
+      activeDeadlineSeconds: 1800
+      # 終了後の Job を TTL で自動削除し KubeJobFailed を残さない
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: fortis-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: harbor-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            # PVC を fortis(10001)が書けるようにする
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: fortis-backup-pvc
+            - name: client-tls
+              secret:
+                secretName: fortis-client-tls
+            # readOnlyRootFilesystem のため、Netty がネイティブライブラリを展開する
+            # 一時ディレクトリが必要(fortis Deployment と同じ理由)。
+            - name: tmp
+              emptyDir: {}
+          containers:
+            - name: backup
+              image: harbor.kigawa.net/library/fortis-server:latest
+              imagePullPolicy: Always
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  final="/backup/fortis-${ts}.jsonl"
+                  export FORTIS_BACKUP_OUTPUT="$final"
+                  # 失敗したときに、途中のファイルを残さない(CLI 自身も .partial で書くが、念のため)
+                  trap 'rm -f "$final" "${final}.partial"' EXIT
+
+                  echo "dump start -> ${final}"
+                  /opt/fortis-backup/bin/backup backup
+
+                  # 検査: 空でないこと(CLI が内容の検証は済ませている)
+                  test -s "$final"
+                  echo "saved $(stat -c %s "$final") bytes: ${final}"
+                  trap - EXIT
+
+                  # 直近 7 世代を残し、古いものを消す(ファイル名は時刻順に並ぶ。glob は昇順)
+                  keep=7
+                  set -- /backup/fortis-*.jsonl
+                  total=$#
+                  if [ "$total" -gt "$keep" ]; then
+                    drop=$(( total - keep ))
+                    i=0
+                    for old in "$@"; do
+                      i=$(( i + 1 ))
+                      if [ "$i" -le "$drop" ]; then
+                        rm -f -- "$old"
+                        echo "deleted old backup: ${old}"
+                      fi
+                    done
+                  fi
+                  ls -la /backup
+              env:
+                - name: FORTIS_NODES
+                  value: kv-server=fortis.kigawa-net-recl.svc.cluster.local:7443
+                - name: FORTIS_NODE_ID
+                  value: kv-server
+                - name: FORTIS_TLS_CERT
+                  value: /etc/fortis/client-tls/tls.crt
+                - name: FORTIS_TLS_KEY
+                  value: /etc/fortis/client-tls/tls.key
+                - name: FORTIS_TLS_CA
+                  value: /etc/fortis/client-tls/ca.crt
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: client-tls
+                  mountPath: /etc/fortis/client-tls
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 10001
+                capabilities:
+                  drop: [ALL]

@@ -1,0 +1,159 @@
+# リストア試験。手動実行専用(suspend: true。GitOps の同期では実行されない)。
+#
+# 実行(クラスタへの変更になるので、実行するのは人間の判断で):
+#   kubectl -n kigawa-net-recl create job --from=cronjob/fortis-restore-test-cj fortis-restore-test-$(date +%s)
+#   kubectl -n kigawa-net-recl logs -f job/<上で作った Job 名>
+#   後片付け: kubectl -n kigawa-net-recl delete job <Job 名>
+#
+# 内容:
+# - /backup の最新のダンプを選ぶ。
+# - この Pod の中に、使い捨ての Fortis サーバを emptyDir で起動する(127.0.0.1 のみ、
+#   本体の fortis-data PVC には触らない。server-tls 証明書で自己完結)。
+# - ダンプをその使い捨てサーバに書き戻し、全キーの値を照合する(restore CLI が行う)。
+# - 本体の Fortis Pod と recl には書き込まない。
+#
+# 判定: サーバの起動失敗、書き戻しの失敗、値の不一致のいずれかがあれば失敗。
+#       版は比較しない(リストアで付け直されるため)。
+#
+# 注意: バックアップ PVC は RWO。バックアップ CronJob(毎日 03:00 JST)の Pod と別ノードで
+#       同時に起動すると Attach に失敗する。バックアップ Job の実行中を避けて手動で実行する。
+# 注意: イメージに curl が無いため、サーバの起動待ちは restore のリトライで代用する
+#       (requestId が決定的なので再実行は安全)。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fortis-restore-test-cj
+  namespace: kigawa-net-recl
+  labels:
+    app: fortis-restore-test
+spec:
+  # 手動実行専用。ArgoCD が同期しても、これでは実行されない
+  suspend: true
+  # 形式上のスケジュール(suspend のため実行されない)
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: fortis-restore-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: harbor-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: fortis-backup-pvc
+            - name: server-tls
+              secret:
+                secretName: fortis-server-tls
+            - name: client-tls
+              secret:
+                secretName: fortis-client-tls
+            # 使い捨てサーバのレプリカディレクトリ(本体の fortis-data には触らない)
+            - name: work
+              emptyDir: {}
+            # readOnlyRootFilesystem のため、Netty がネイティブライブラリを展開する
+            # 一時ディレクトリが必要(fortis Deployment と同じ理由)。
+            - name: tmp
+              emptyDir: {}
+          containers:
+            - name: restore-test
+              image: harbor.kigawa.net/library/fortis-server:latest
+              imagePullPolicy: Always
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+
+                  latest="$(ls -t /backup/fortis-*.jsonl 2>/dev/null | head -n 1)"
+                  if [ -z "${latest:-}" ]; then
+                    echo "no backup found in /backup" >&2
+                    exit 1
+                  fi
+                  echo "restoring ${latest} into a disposable server"
+
+                  mkdir -p /var/tmp/fortis-work/data
+                  export FORTIS_DATA_DIR=/var/tmp/fortis-work/data
+                  export FORTIS_NODE_ID=kv-server
+                  export FORTIS_KV_HOST=127.0.0.1
+                  export FORTIS_KV_PORT=7443
+                  export FORTIS_HEALTH_HOST=127.0.0.1
+                  export FORTIS_HEALTH_PORT=8081
+                  export FORTIS_TLS_CERT=/etc/fortis/server-tls/tls.crt
+                  export FORTIS_TLS_KEY=/etc/fortis/server-tls/tls.key
+                  export FORTIS_TLS_CA=/etc/fortis/server-tls/ca.crt
+                  export FORTIS_ALLOWED_PRINCIPALS=recl
+
+                  /app/bin/server &
+                  srv=$!
+                  trap 'kill $srv 2>/dev/null || true' EXIT
+
+                  export FORTIS_NODES=kv-server=127.0.0.1:7443
+                  export FORTIS_BACKUP_INPUT="$latest"
+                  unset FORTIS_BACKUP_OUTPUT
+                  # requestId は決定的なので、サーバの起動前を含め再実行は安全
+                  ok=0
+                  for i in $(seq 1 30); do
+                    if FORTIS_TLS_CERT=/etc/fortis/client-tls/tls.crt \
+                       FORTIS_TLS_KEY=/etc/fortis/client-tls/tls.key \
+                       FORTIS_TLS_CA=/etc/fortis/client-tls/ca.crt \
+                       /opt/fortis-backup/bin/backup restore; then
+                      ok=1
+                      break
+                    fi
+                    echo "restore attempt $i/30 failed, retrying in 10s" >&2
+                    sleep 10
+                  done
+                  if [ "$ok" -ne 1 ]; then
+                    echo "restore test failed after 30 attempts" >&2
+                    exit 1
+                  fi
+                  echo "RESTORE_TEST_OK input=${latest}"
+              env:
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: server-tls
+                  mountPath: /etc/fortis/server-tls
+                  readOnly: true
+                - name: client-tls
+                  mountPath: /etc/fortis/client-tls
+                  readOnly: true
+                - name: work
+                  mountPath: /var/tmp/fortis-work
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 10001
+                capabilities:
+                  drop: [ALL]
