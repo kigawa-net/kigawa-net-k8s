@@ -30,6 +30,8 @@ spec:
         - name: model
           image: curlimages/curl:8.10.1
           imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
           command: ["sh", "-c"]
           args:
             - |
