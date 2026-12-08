@@ -131,11 +131,11 @@ spec:
             - name: FORTIS_SNAPSHOT_INTERVAL_SECONDS
               value: "300"
             - name: FORTIS_ELECTION_TIMEOUT_MIN_MS
-              value: "500"
-            - name: FORTIS_ELECTION_TIMEOUT_MAX_MS
               value: "1000"
+            - name: FORTIS_ELECTION_TIMEOUT_MAX_MS
+              value: "2000"
             - name: FORTIS_HEARTBEAT_INTERVAL_MS
-              value: "200"
+              value: "300"
           livenessProbe:
             httpGet:
               path: /health
@@ -148,12 +148,15 @@ spec:
               port: health
             initialDelaySeconds: 5
             periodSeconds: 10
+          # QUIC ハンドシェイク＋暗号化はバースト的に CPU を使う。絞ると
+          # タイマーが間に合わず選出が空転する（500m ではスロットルで全滅を確認）。
+          # 定常は軽いが、バースト用に上限は大きく取る。
           resources:
             requests:
-              cpu: 50m
+              cpu: 200m
               memory: 128Mi
             limits:
-              cpu: 500m
+              cpu: 2000m
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
