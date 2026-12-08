@@ -26,7 +26,9 @@ spec:
   # 旧 Deployment のような共有ロックは無い。
   updateStrategy:
     type: RollingUpdate
-  # OrderedReady（既定）: Pod を順に起動し、初期選出を安定させる。
+  # Parallel が必須: OrderedReady だと fortis-ha-0 が Ready になるまで 1・2 を作らず、
+  # 1 台では quorum（2/3）が組めずリーダー不在→誰も Ready にならないデッドロック。
+  podManagementPolicy: Parallel
   selector:
     matchLabels:
       app: fortis-ha
