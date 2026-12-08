@@ -1,7 +1,9 @@
-# Fortis KV(単一ノード)の毎日のダンプ。毎日 03:00 JST。
+# Fortis HA クラスタ(3 ノード)の毎日のダンプ。毎日 03:00 JST。
 #
 # - backup CLI(/opt/fortis-backup/bin/backup。fortis-server イメージに同梱)が revision 固定の
 #   フルスキャンで読むだけ(サーバは止めない、書き込まない)。
+# - フォロワーでは線形化読み取りができない(NOT_LEADER)ので、3 ノードを順に試し、
+#   最初に成功したものを使う。リーダーは 1 台だけなので、成功は最大 1 回。
 # - 保存: 別 PVC(fortis-backup-pvc)の /backup/fortis-YYYYmmdd-HHMMSS.jsonl。直近 7 世代を残す。
 # - ダンプ後の検査は CLI が行う(書き出したものを読み直して形式・件数・完了マーカーを検証)。
 #   どれか失敗したら Job を失敗させ、ファイルは残さない。
@@ -74,7 +76,25 @@ spec:
                   trap 'rm -f "$final" "${final}.partial"' EXIT
 
                   echo "dump start -> ${final}"
-                  /opt/fortis-backup/bin/backup backup
+                  # 3 ノードを順に試す。フォロワーは NOT_LEADER で失敗するので、
+                  # リーダーに当たるまで続ける（リーダーは 1 台だけ）。
+                  ok=0
+                  for n in 0 1 2; do
+                    N="fortis-ha-$n"
+                    echo "trying ${N}..."
+                    if FORTIS_NODES="${N}=${N}.fortis-headless.kigawa-net-recl.svc.cluster.local:7443" \
+                       FORTIS_NODE_ID="${N}" \
+                       /opt/fortis-backup/bin/backup backup; then
+                      ok=1
+                      break
+                    fi
+                    echo "backup via ${N} failed, trying next" >&2
+                    sleep 10
+                  done
+                  if [ "$ok" -ne 1 ]; then
+                    echo "backup failed on all 3 nodes" >&2
+                    exit 1
+                  fi
 
                   # 検査: 空でないこと(CLI が内容の検証は済ませている)
                   test -s "$final"
@@ -98,10 +118,6 @@ spec:
                   fi
                   ls -la /backup
               env:
-                - name: FORTIS_NODES
-                  value: kv-server=fortis.kigawa-net-recl.svc.cluster.local:7443
-                - name: FORTIS_NODE_ID
-                  value: kv-server
                 - name: FORTIS_TLS_CERT
                   value: /etc/fortis/client-tls/tls.crt
                 - name: FORTIS_TLS_KEY

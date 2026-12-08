@@ -1,5 +1,8 @@
-# Fortis KV API（QUIC = UDP）と health。recl は同一 namespace から
-# fortis.kigawa-net-recl.svc:7443 で接続する。
+# Fortis KV API（QUIC = UDP）と health。管理・デバッグ用の入口。
+# recl と backup は headless（fortis-headless）経由で各ノードを直接指定する。
+#
+# selector は HA クラスタ（app: fortis-ha）。readiness（/ready）はリーダーのみ 200 を
+# 返すので、この Service 経由の KV は常にリーダーに届く。
 apiVersion: v1
 kind: Service
 metadata:
@@ -10,7 +13,7 @@ metadata:
     app.kubernetes.io/name: fortis
 spec:
   selector:
-    app: fortis
+    app: fortis-ha
   ports:
     - name: kv
       port: 7443
