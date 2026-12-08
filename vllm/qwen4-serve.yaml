@@ -107,5 +107,5 @@ spec:
             failureThreshold: 3
       volumes:
         - name: models
-          persistentVolumeClaim:
-            claimName: qwen4-model-pvc
+          emptyDir:
+            sizeLimit: 15Gi
