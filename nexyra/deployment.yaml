@@ -52,7 +52,7 @@ spec:
           type: Unconfined
       containers:
         - name: nexyra
-          image: harbor.kigawa.net/private/nexyra:main-1fd001a
+          image: harbor.kigawa.net/private/nexyra:main-b7a6ee5
           imagePullPolicy: IfNotPresent
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
