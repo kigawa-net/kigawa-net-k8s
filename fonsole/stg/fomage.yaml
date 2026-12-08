@@ -19,6 +19,15 @@ spec:
         - name: fomage
           image: harbor.kigawa.net/library/fomage:main-0a4648f7bdfd043f2ff86e32a746424b72de61ad
           imagePullPolicy: IfNotPresent
+          # 2026-12-08: resources を明示。無制限のまま1000% CPUで
+          # worker5 を NotReady に追い込んだ (prod と同件)。
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
           startupProbe:
             httpGet:
               port: 8080
