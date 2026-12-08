@@ -207,9 +207,11 @@ spec:
             # 必要な image: kivra#33 以降(breaker auto-resume)。
             - name: KIVRA_SELFDEV_AUTOPILOT_BREAKER_AUTO_RESUME
               value: "true"
-            # 1 日(UTC)に投入する Run の数(既定値。1〜100)。
+            # 1 日(UTC)に投入する Run の数(既定値。1〜100)。運用者の判断(2026-12-08)で、実質無制限にする
+            # (0 や無制限の値は無いので上限の 100。費用は月次予算と BUDGET_SHARE_PERCENT が制限する)。
+            # 戻すときは 5 にして再デプロイする。
             - name: KIVRA_SELFDEV_AUTOPILOT_MAX_RUNS_PER_DAY
-              value: "5"
+              value: "100"
             # 月次予算のうち、オートパイロットに割り当てる割合(%、既定値。1〜100)。費用はこの割当てで制限される。
             - name: KIVRA_SELFDEV_AUTOPILOT_BUDGET_SHARE_PERCENT
               value: "50"
