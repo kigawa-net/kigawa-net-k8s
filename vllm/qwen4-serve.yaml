@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen4-serve
+  namespace: kigawa-net-llm
+  labels:
+    app: qwen4
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: qwen4
+  template:
+    metadata:
+      labels:
+        app: qwen4
+    spec:
+      runtimeClassName: nvidia
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k8s-worker5"]
+      initContainers:
+        - name: model
+          image: curlimages/curl:8.10.1
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              mkdir -p /models/qwen4
+              base=https://huggingface.co/Jakevin/Qwen4-35B-A3B-12GB-IQ2XXS-192E-GGUF/resolve/main
+              fetch() {
+                file="$1"; want="$2"; i=0
+                while [ "$i" -lt 10 ]; do
+                  if [ -f "/models/qwen4/$file" ] && [ "$(stat -c%s "/models/qwen4/$file")" = "$want" ]; then
+                    echo "ok: $file"
+                    return 0
+                  fi
+                  i=$((i + 1))
+                  echo "fetch $file (try $i)"
+                  curl -fsSL --retry 5 --retry-all-errors -C - "$base/$file?download=true" -o "/models/qwen4/$file"
+                done
+                echo "FAILED: $file"
+                return 1
+              }
+              fetch Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00001-of-00002.gguf 8152087712
+              fetch Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00002-of-00002.gguf 2880064704
+              ls -l /models/qwen4
+          volumeMounts:
+            - name: models
+              mountPath: /models/qwen4
+      containers:
+        - name: qwen4
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12973
+          command: ["llama-server"]
+          args:
+            - --model
+            - /models/qwen4/Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00001-of-00002.gguf
+            - --port
+            - "8000"
+            - --ctx-size
+            - "4096"
+            - --n-gpu-layers
+            - "99"
+            - --jinja
+            - --parallel
+            - "2"
+          env:
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "compute,utility"
+          ports:
+            - containerPort: 8000
+              name: http
+          resources:
+            requests:
+              cpu: "2"
+              memory: 4Gi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: 12Gi
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: models
+              mountPath: /models/qwen4
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            failureThreshold: 60
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 3
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: qwen4-model-pvc

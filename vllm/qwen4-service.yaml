@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen4-openai-service
+  namespace: kigawa-net-llm
+  labels:
+    app: qwen4
+spec:
+  selector:
+    app: qwen4
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000

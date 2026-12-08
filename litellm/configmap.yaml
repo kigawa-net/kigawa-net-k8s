@@ -6,6 +6,17 @@ metadata:
 data:
   config.yaml: |
     model_list:
+      # production-llm スロットに Qwen4 を配信（旧 vLLM/Qwen3.8 は撤去済み）。
+      # 上流は worker5 の llama-server（Qwen4-35B-A3B 12GB GGUF）。
+      # llama.cpp は認証なし（クラスタ内のみ）。LiteLLM 側は VLLM_API_KEY を送るが上流は無視する。
+      - model_name: production-llm
+        litellm_params:
+          model: openai/production-llm
+          api_base: http://qwen4-openai-service.kigawa-net-llm.svc.cluster.local/v1
+          api_key: os.environ/VLLM_API_KEY
+          timeout: 600
+          stream_timeout: 600
+          max_retries: 0
       - model_name: nexyra-kotova
         litellm_params:
           model: openai/nexyra-kotova
