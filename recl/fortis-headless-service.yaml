@@ -1,0 +1,31 @@
+# Fortis HA クラスタ内のピア解決用 headless Service。
+#
+# StatefulSet `fortis-ha` の各 Pod（fortis-ha-0/1/2）に安定 DNS
+# （fortis-ha-N.fortis-headless.kigawa-net-recl.svc.cluster.local）を割り当てる。
+# ピア RPC（QUIC 7444）はここ経由、KV（7443）と health（8081）も名前解決できる。
+# recl からの通常経路は既存の `fortis` ClusterIP Service のまま（PR-B で切り替え）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: fortis-headless
+  namespace: kigawa-net-recl
+  labels:
+    app.kubernetes.io/name: fortis-ha
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: fortis-ha
+  ports:
+    - name: kv
+      port: 7443
+      targetPort: kv
+      protocol: UDP
+    - name: peer
+      port: 7444
+      targetPort: peer
+      protocol: UDP
+    - name: health
+      port: 8081
+      targetPort: health
+      protocol: TCP
