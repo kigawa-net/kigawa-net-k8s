@@ -52,7 +52,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: nexyra
-          image: harbor.kigawa.net/private/nexyra:main-9992415
+          image: harbor.kigawa.net/private/nexyra:main-3d4e3d7
           imagePullPolicy: IfNotPresent
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
