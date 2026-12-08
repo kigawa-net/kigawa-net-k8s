@@ -86,11 +86,11 @@ spec:
             requests:
               cpu: 50m
               memory: 128Mi
-              nvidia.com/gpu: "2"
+              nvidia.com/gpu: "1"
             limits:
               cpu: "1"
               memory: 512Mi
-              nvidia.com/gpu: "2"
+              nvidia.com/gpu: "1"
           volumeMounts:
             - name: models
               mountPath: /models/nexyra
