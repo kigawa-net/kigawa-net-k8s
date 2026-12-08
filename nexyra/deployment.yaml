@@ -52,7 +52,7 @@ spec:
           type: Unconfined
       containers:
         - name: nexyra
-          image: harbor.kigawa.net/private/nexyra:main-b7a6ee5
+          image: harbor.kigawa.net/private/nexyra:main-ccb6f79
           imagePullPolicy: IfNotPresent
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
@@ -65,6 +65,8 @@ spec:
             - 0.0.0.0:8080
             - --max-tokens
             - "32"
+            - --backend
+            - vulkan
           ports:
             - containerPort: 8080
               name: http
