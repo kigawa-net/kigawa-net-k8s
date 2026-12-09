@@ -3,11 +3,12 @@
 # recl と同じ namespace に置かずに済ませるための ClusterIssuer 化（旧 recl/fortis-ca.yaml
 # のコメントにあった残件）。識別子は DNS ではなく URI SAN なので Let's Encrypt は使えない。
 #
-# 仕組み: cert-manager namespace に自己署名 CA 証明書を作り（宣言的・鍵の手動配置なし）、
-# ClusterIssuer がその secret を参照する。どの namespace からも `kind: ClusterIssuer`
-# で証明書を発行できる。
+# 仕組み: ClusterIssuer が cert-manager namespace の `fortis-ca` secret を参照する。
+# どの namespace からも `kind: ClusterIssuer` で証明書を発行できる。
 #
-# 適用順はコントローラが吸収する（ClusterIssuer は secret 出現まで待つ）。
+# CA 証明書自体は AppProject の許可 namespace 外（cert-manager）のため GitOps 管理外。
+# 初回だけ手動で作る（10 年有効・cert-manager が自動更新。以後の手作業は不要）。
+# マニフェスト全文は本変更の PR 説明欄に記録（ClusterIssuer 化の PR）。
 # 旧 CA（kigawa-net-recl の fortis-ca Issuer＋secret）は移行完了後に削除する。
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -17,28 +18,10 @@ spec:
   selfSigned: {}
 ---
 apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: fortis-ca
-  namespace: cert-manager
-spec:
-  isCA: true
-  commonName: fortis-internal-ca
-  secretName: fortis-ca
-  duration: 87600h # 10y
-  renewBefore: 8760h # 1y
-  privateKey:
-    algorithm: ECDSA
-    size: 256
-  issuerRef:
-    name: fortis-selfsigned
-    kind: ClusterIssuer
-    group: cert-manager.io
----
-apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
   name: fortis-ca
 spec:
   ca:
     secretName: fortis-ca
+
