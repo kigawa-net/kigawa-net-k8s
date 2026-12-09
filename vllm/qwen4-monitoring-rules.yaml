@@ -1,0 +1,41 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: qwen4-monitoring-rules
+  namespace: kigawa-net-llm
+  labels:
+    release: prometheus-helm
+spec:
+  groups:
+    - name: qwen4-monitoring
+      rules:
+        - alert: Qwen4OpenaiServiceUnavailable
+          # どの検知条件でも同じアラートになるよう、系列ラベルを落としてまとめる。
+          expr: |
+            max(probe_success{namespace="kigawa-net-llm",job="qwen4-openai-health",service="qwen4-openai-service"}) == 0
+            or
+            max(kube_endpoint_address_available{namespace="kigawa-net-llm",job="kube-state-metrics",endpoint="qwen4-openai-service"}) == 0
+            or
+            (
+              max(kube_deployment_status_replicas_ready{namespace="kigawa-net-llm",job="kube-state-metrics",deployment="qwen4-serve"}) == 0
+              and
+              max(kube_deployment_spec_replicas{namespace="kigawa-net-llm",job="kube-state-metrics",deployment="qwen4-serve"}) > 0
+              unless
+              (
+                max(probe_success{namespace="kigawa-net-llm",job="qwen4-openai-health",service="qwen4-openai-service"})
+                or
+                max(kube_endpoint_address_available{namespace="kigawa-net-llm",job="kube-state-metrics",endpoint="qwen4-openai-service"})
+              )
+            )
+          for: 5m
+          labels:
+            severity: critical
+            namespace: kigawa-net-llm
+            service: qwen4-openai-service
+          annotations:
+            summary: qwen4-openai-service が利用できません
+            description: >-
+              クラスタ内の /health が失敗、または Ready な Endpoints アドレスが 0 件の状態が 5 分以上続いています。
+              両方の監視系列が欠けている場合は、稼働予定のバックエンド(qwen4-serve)があり Ready レプリカが 0 件の状態を検知します。
+              kubectl -n kigawa-net-llm get endpointslice -l kubernetes.io/service-name=qwen4-openai-service
+              でバックエンドを確認し、qwen4-serve の Pod 状態とログを確認してください。

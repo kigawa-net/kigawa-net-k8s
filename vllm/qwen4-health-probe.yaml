@@ -1,12 +1,12 @@
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
-  name: vllm-openai-health
+  name: qwen4-openai-health
   namespace: kigawa-net-llm
   labels:
     release: prometheus-helm
 spec:
-  jobName: vllm-openai-health
+  jobName: qwen4-openai-health
   interval: 30s
   scrapeTimeout: 10s
   module: http_2xx
@@ -16,7 +16,7 @@ spec:
   targets:
     staticConfig:
       static:
-        - http://vllm-openai-service.kigawa-net-llm.svc.cluster.local/health
+        - http://qwen4-openai-service.kigawa-net-llm.svc.cluster.local/health
       labels:
         endpoint: cluster
-        service: vllm-openai-service
+        service: qwen4-openai-service
