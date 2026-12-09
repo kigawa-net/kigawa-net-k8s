@@ -68,7 +68,7 @@ spec:
             - --port
             - "8000"
             - --ctx-size
-            - "4096"
+            - "32768"
             - --n-gpu-layers
             - "99"
             - --jinja
