@@ -1,0 +1,28 @@
+# backup CronJob が使うクライアント証明書（mTLS）。
+#
+# SAN に fortis://client/recl を 1 つ。サーバの allow-list（recl）で許可される。
+# recl 本体が使うクライアント証明書は別途 kigawa-net-recl に ClusterIssuer で発行する（PR-B）。
+# ClusterIssuer（fortis/fortis-ca.yaml）で発行する。
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: fortis-backup-client-tls
+  namespace: kigawa-net-fortis
+spec:
+  secretName: fortis-backup-client-tls
+  duration: 8760h # 1y
+  renewBefore: 720h # 30d
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # Fortis のローダは PKCS#8 のみ読む。
+    encoding: PKCS8
+  usages:
+    - client auth
+    - digital signature
+  uris:
+    - fortis://client/recl
+  issuerRef:
+    name: fortis-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

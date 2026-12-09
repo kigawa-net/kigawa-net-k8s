@@ -1,0 +1,186 @@
+# Fortis KV サーバの HA クラスタ（3 voter）。専用 namespace 版。
+#
+# recl と同じ namespace に置かずに済ませるための分離（旧 recl/fortis-*.yaml の移行先）。
+# Pod 名 = nodeId（fortis-ha-0/1/2）。移行手順：
+#   1. この PR（加算のみ。旧 namespace のクラスタと recl は触らない）
+#   2. 証明書 Ready とリーダー選出の確認（3 Pod のうち /ready 200 が 1 つ）
+#   3. 旧クラスタから backup → 新クラスタへ restore（requestId 決定的なので再実行安全）
+#   4. 件数の照合
+#   5. PR-B: recl の FORTIS_NODES を新ノードに、旧 namespace の StatefulSet / PVC / 証明書を削除
+#
+# 証明書は ClusterIssuer（fortis/fortis-ca.yaml）で発行する。
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fortis-ha
+  namespace: kigawa-net-fortis
+  labels:
+    app.kubernetes.io/name: fortis-ha
+spec:
+  serviceName: fortis-headless
+  # 3 voter（quorum 2）。replicas を変えるときは下の wrapper の台数と証明書も足す。
+  replicas: 3
+  # ラベルの注意: 旧単一ノード Deployment（削除済み）の Service selector（`app: fortis`）に
+  # 引っかからないよう、新クラスタは `app: fortis-ha` で分離した。削除後の `fortis` Service も
+  # こちらを向いている（readiness はリーダーのみ 200）。
+  #
+  # ロールアウトの注意: readiness がリーダーのみ 200 のため、RollingUpdate は新しい Pod が
+  # Ready にならず止まる。テンプレート変更時は Pod を手動で作り直す（1 台ずつ消し、
+  # quorum 2/3 を保つ。データは Pod 別 PVC に残る）。
+  updateStrategy:
+    type: RollingUpdate
+  # Parallel が必須: OrderedReady だと fortis-ha-0 が Ready になるまで 1・2 を作らず、
+  # 1 台では quorum（2/3）が組めずリーダー不在→誰も Ready にならないデッドロック。
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: fortis-ha
+  template:
+    metadata:
+      labels:
+        app: fortis-ha
+        app.kubernetes.io/name: fortis-ha
+    spec:
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      imagePullSecrets:
+        - name: harbor-registry
+      volumes:
+        # ノード別ピア証明書。wrapper が hostname の序数で 1 つを選ぶ。
+        - name: tls-0
+          secret:
+            secretName: fortis-ha-0-tls
+        - name: tls-1
+          secret:
+            secretName: fortis-ha-1-tls
+        - name: tls-2
+          secret:
+            secretName: fortis-ha-2-tls
+        # readOnlyRootFilesystem のため、Netty がネイティブライブラリを展開する
+        # 一時ディレクトリが必要（旧 Deployment と同じ理由）。
+        - name: tmp
+          emptyDir: {}
+      containers:
+        - name: fortis
+          image: harbor.kigawa.net/library/fortis-server:latest
+          imagePullPolicy: Always
+          # /bin/sh は dash。pipefail は使えない（set -eu まで）。
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              ME=$(hostname)
+              ORD=${ME##*-}
+              case "$ORD" in
+                0|1|2) ;;
+                *) echo "unexpected StatefulSet ordinal in hostname: $ME" >&2; exit 1 ;;
+              esac
+              PEERS=""
+              i=0
+              while [ "$i" -lt 3 ]; do
+                N="fortis-ha-$i"
+                if [ "$N" != "$ME" ]; then
+                  PEERS="${PEERS}${PEERS:+,}$N=$N.fortis-headless.kigawa-net-fortis.svc.cluster.local:7444"
+                fi
+                i=$(( i + 1 ))
+              done
+              export FORTIS_NODE_ID="$ME"
+              export FORTIS_PEERS="$PEERS"
+              export FORTIS_TLS_CERT="/etc/fortis/nodes/$ORD/tls.crt"
+              export FORTIS_TLS_KEY="/etc/fortis/nodes/$ORD/tls.key"
+              export FORTIS_TLS_CA="/etc/fortis/nodes/$ORD/ca.crt"
+              exec /app/bin/server
+          ports:
+            - name: kv
+              containerPort: 7443
+              protocol: UDP
+            - name: peer
+              containerPort: 7444
+              protocol: UDP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/fortis
+            - name: tls-0
+              mountPath: /etc/fortis/nodes/0
+              readOnly: true
+            - name: tls-1
+              mountPath: /etc/fortis/nodes/1
+              readOnly: true
+            - name: tls-2
+              mountPath: /etc/fortis/nodes/2
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          env:
+            - name: FORTIS_DATA_DIR
+              value: /var/lib/fortis
+            - name: FORTIS_KV_HOST
+              value: 0.0.0.0
+            - name: FORTIS_KV_PORT
+              value: "7443"
+            - name: FORTIS_PEER_HOST
+              value: 0.0.0.0
+            - name: FORTIS_PEER_PORT
+              value: "7444"
+            - name: FORTIS_HEALTH_PORT
+              value: "8081"
+            - name: FORTIS_ALLOWED_PRINCIPALS
+              value: recl
+            - name: FORTIS_SNAPSHOT_INTERVAL_SECONDS
+              value: "300"
+            - name: FORTIS_ELECTION_TIMEOUT_MIN_MS
+              value: "8000"
+            - name: FORTIS_ELECTION_TIMEOUT_MAX_MS
+              value: "12000"
+            - name: FORTIS_HEARTBEAT_INTERVAL_MS
+              value: "2000"
+            - name: FORTIS_RAFT_CONNECT_TIMEOUT_MS
+              value: "5000"
+            - name: FORTIS_RAFT_REQUEST_TIMEOUT_MS
+              value: "5000"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # QUIC ハンドシェイク＋暗号化はバースト的に CPU を使う。絞ると
+          # タイマーが間に合わず選出が空転する（500m ではスロットルで全滅を確認）。
+          # 定常は軽いが、バースト用に上限は大きく取る。
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: 2000m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            capabilities:
+              drop: [ALL]
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: fortis-ha
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: rook-ceph-rbd
+        resources:
+          requests:
+            storage: 1Gi
