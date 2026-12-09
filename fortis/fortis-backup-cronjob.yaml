@@ -5,11 +5,18 @@
 # - フォロワーでは線形化読み取りができない(NOT_LEADER)ので、3 ノードを順に試し、
 #   最初に成功したものを使う。リーダーは 1 台だけなので、成功は最大 1 回。
 # - 保存: 別 PVC(fortis-backup-pvc)の /backup/fortis-YYYYmmdd-HHMMSS.jsonl。直近 7 世代を残す。
+#   同じダンプを in-cluster RGW(prometheus-store)のバケット fortis-backups へ複製する
+#   (upload コンテナ。Ceph 本体と RGW は同じ Ceph だが、PVC 誤削除からの復旧用)。
+#   RGW 側の世代管理は未設定（バケットに蓄積する。lifecycle 設定は別途）。
 # - ダンプ後の検査は CLI が行う(書き出したものを読み直して形式・件数・完了マーカーを検証)。
 #   どれか失敗したら Job を失敗させ、ファイルは残さない。
 # - 資格情報は Secret fortis-backup-client-tls(クライアント証明書。SAN fortis://client/recl。
 #   サーバの FORTIS_ALLOWED_PRINCIPALS=recl で許可されるもの)を使う。
-# - 保存先 A の限界: Ceph 障害時は本体と同時に失われる。
+# - 保存先 A の限界: Ceph 障害時は本体と同時に失われる。RGW 複製は同一 Ceph のため
+#   サイト障害には耐えない（PVC 誤削除・破損からの復旧用）。真の off-site は別途。
+# - RGW 資格情報は手動ブートストラップの Secret fortis-s3（endpoint/bucket/access-key/
+#   secret-key。CephObjectStoreUser fortis の発行値を格納）。AppProject 制限ではなく
+#   Bitwarden 未登録のための暫定（Bitwarden に fortis-s3 を登録したら BitwardenSecret 化）。
 # - リストア試験: fortis-restore-test-cronjob.yaml(手動実行)。
 apiVersion: batch/v1
 kind: CronJob
@@ -59,7 +66,10 @@ spec:
             # 一時ディレクトリが必要(fortis Deployment と同じ理由)。
             - name: tmp
               emptyDir: {}
-          containers:
+          # dump は initContainer で先に完了させる。同じ PVC を共有する upload が
+          # 書き込み途中の jsonl を読んで 0 バイトで成功する競合を防ぐ
+          # （vorelis-backup-cronjob.yaml と同じ構成）。
+          initContainers:
             - name: backup
               image: harbor.kigawa.net/library/fortis-server:latest
               imagePullPolicy: Always
@@ -141,6 +151,57 @@ spec:
                 limits:
                   cpu: 500m
                   memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 10001
+                capabilities:
+                  drop: [ALL]
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.31.15
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  latest="$(ls -t /backup/fortis-*.jsonl | head -n 1)"
+                  echo "uploading ${latest}"
+                  [ -s "$latest" ] || { echo "dump is empty" >&2; exit 1; }
+                  head -c 256 "$latest" | grep -q '"format":"fortis-backup/1"' \
+                    || { echo "dump header not found" >&2; exit 1; }
+                  base="$(basename "$latest")"
+                  day="$(date -u +%Y/%m/%d)"
+                  key="fortis/${day}/${base}"
+                  aws --endpoint-url "$S3_ENDPOINT" s3 cp "$latest" "s3://$S3_BUCKET/$key"
+                  echo "uploaded s3://$S3_BUCKET/$key"
+              env:
+                - name: S3_ENDPOINT
+                  valueFrom: { secretKeyRef: { name: fortis-s3, key: endpoint } }
+                - name: S3_BUCKET
+                  valueFrom: { secretKeyRef: { name: fortis-s3, key: bucket } }
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: fortis-s3, key: access-key } }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom: { secretKeyRef: { name: fortis-s3, key: secret-key } }
+                - name: AWS_DEFAULT_REGION
+                  value: us-east-1
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 300m
+                  memory: 256Mi
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
