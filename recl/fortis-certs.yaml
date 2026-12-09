@@ -1,10 +1,10 @@
-# Fortis のクライアント証明書（mTLS。recl と backup/restore が使う）。
+# Fortis のクライアント証明書（mTLS。recl が使う）。
 #
 # SAN に fortis://client/<principal> を 1 つ。サーバが principal を導出する。
-# cert-manager が発行した secret に ca.crt（署名した内部 CA）が同梱されるので、
-# FORTIS_TLS_CA と RECL_FORTIS_CA は secret 内の ca.crt を指す。
+# ClusterIssuer（fortis/fortis-ca.yaml）で発行し、新 CA の chain に載せ替える。
+# 旧 namespace の HA クラスタ撤去と対になっている（同時 sync で切り替え）。
 #
-# ノード別ピア証明書は fortis-cluster-certs.yaml（StatefulSet 用）。
+# backup/restore 用は fortis/fortis-backup-client-cert.yaml（新 namespace 側）。
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -25,5 +25,5 @@ spec:
     - fortis://client/recl
   issuerRef:
     name: fortis-ca
-    kind: Issuer
+    kind: ClusterIssuer
     group: cert-manager.io
