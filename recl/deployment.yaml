@@ -64,12 +64,12 @@ spec:
               value: "kigawa-net"
             - name: RECL_PUBLIC_URL
               value: "https://recl.kigawa.net"
-            # Fortis は 3 ノードの StatefulSet（fortis-ha）で動く。recl は全ノードを列挙し、
+            # Fortis は専用 namespace（kigawa-net-fortis）の 3 ノード StatefulSet で動く。recl は全ノードを列挙し、
             # NOT_LEADER のヒントを追ってリーダーに再送する（fortis-remote が追従）。
             - name: RECL_STORAGE
               value: "fortis-remote"
             - name: RECL_FORTIS_NODES
-              value: "fortis-ha-0=fortis-ha-0.fortis-headless.kigawa-net-recl.svc.cluster.local:7443,fortis-ha-1=fortis-ha-1.fortis-headless.kigawa-net-recl.svc.cluster.local:7443,fortis-ha-2=fortis-ha-2.fortis-headless.kigawa-net-recl.svc.cluster.local:7443"
+              value: "fortis-ha-0=fortis-ha-0.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443,fortis-ha-1=fortis-ha-1.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443,fortis-ha-2=fortis-ha-2.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443"
             - name: RECL_FORTIS_NODE_ID
               value: "fortis-ha-0"
             - name: RECL_FORTIS_CA
