@@ -1,0 +1,15 @@
+apiVersion: k8s.bitwarden.com/v1
+kind: BitwardenSecret
+metadata:
+  name: cloudflare-token-issuer-bws
+spec:
+  organizationId: "a2b57f3d-6e2b-4467-b499-b31e00bfd804"
+  secretName: cloudflare-token-issuer
+  authToken:
+    secretName: bitwarden-sec
+    secretKey: token
+  map:
+    - bwSecretId: "d82e29b5-ff94-40ca-ac3d-b51a01284d7a"
+      secretKeyName: account-id
+    - bwSecretId: "9c7ca0f2-94f5-4fb3-bc5e-b51a01284e39"
+      secretKeyName: api-token
