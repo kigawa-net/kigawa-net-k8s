@@ -74,6 +74,11 @@ spec:
             - --jinja
             - --parallel
             - "2"
+            # thinking は既定 off。2bit モデルでは high/low が冗長になり、
+            # 通常の max_tokens では回答に届かない。リクエスト単位の
+            # reasoning_effort 指定で上書きできる。
+            - --reasoning-effort
+            - "off"
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "compute,utility"
