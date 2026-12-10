@@ -48,6 +48,17 @@ spec:
           automountServiceAccountToken: false
           imagePullSecrets:
             - name: harbor-registry
+          # RBD の PVC を使うため、Ceph CSI のあるノードに限定する
+          # （main ノードには CSI ドライバが無く AttachVolume で止まる。
+          # kivra-agent-proxy と同じ canal-cni 方式）。
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: canal-cni
+                        operator: In
+                        values: ["enabled"]
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
