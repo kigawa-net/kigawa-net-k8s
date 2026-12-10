@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencode-backend
+  namespace: kigawa-net-opencode
+spec:
+  replicas: 1
+  # SQLite (opencode.db) is shared with main over NFS. Never run both at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opencode-backend
+  template:
+    metadata:
+      labels:
+        app: opencode-backend
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      imagePullSecrets:
+        - name: harbor-registry
+      containers:
+        - name: opencode
+          image: harbor.kigawa.net/private/opencode-backend:v2.3.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: HOME
+              value: /home/kigawa
+            - name: OPENCODE_PORT
+              value: "8080"
+            # Baton on main reaches the pod via main's NodePort.
+            - name: OPENCODE_PUBLIC_URL
+              value: "http://192.168.1.242:30080"
+          volumeMounts:
+            # Shared with main (NFS exports on main, see README). Switchover only.
+            - name: share-opencode
+              mountPath: /home/kigawa/.local/share/opencode
+            - name: state-opencode
+              mountPath: /home/kigawa/.local/state/opencode
+            - name: config-opencode
+              mountPath: /home/kigawa/.config/opencode
+            # main's /home/kigawa/dev mounted so agents edit real files.
+            - name: dev
+              mountPath: /home/kigawa/dev
+            # Dedicated scratch (user chose both).
+            - name: scratch
+              mountPath: /scratch
+          resources:
+            requests:
+              cpu: 500m
+              memory: 4Gi
+            limits:
+              cpu: "4"
+              memory: 16Gi
+          # Password is random per start (service.json), so Basic-auth HTTP
+          # probes can't authenticate. TCP is enough for kubelet.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+      volumes:
+        # In-tree nfs volumes against main (192.168.1.242).
+        # Exports must exist on main first (see README). Pod stays Pending
+        # until they do.
+        - name: share-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.local/share/opencode
+        - name: state-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.local/state/opencode
+        - name: config-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.config/opencode
+        - name: dev
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/dev
+        - name: scratch
+          persistentVolumeClaim:
+            claimName: opencode-backend-scratch
