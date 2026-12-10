@@ -7,7 +7,8 @@
 # - 保存: 別 PVC(fortis-backup-pvc)の /backup/fortis-YYYYmmdd-HHMMSS.jsonl。直近 7 世代を残す。
 #   同じダンプを in-cluster RGW(prometheus-store)のバケット fortis-backups へ複製する
 #   (upload コンテナ。Ceph 本体と RGW は同じ Ceph だが、PVC 誤削除からの復旧用)。
-#   RGW 側の世代管理は未設定（バケットに蓄積する。lifecycle 設定は別途）。
+#   RGW 側は 90 日 expire の lifecycle（fortis-expire-90d）を設定済み。
+#   PVC 側は従来通り直近 7 世代。
 # - ダンプ後の検査は CLI が行う(書き出したものを読み直して形式・件数・完了マーカーを検証)。
 #   どれか失敗したら Job を失敗させ、ファイルは残さない。
 # - 資格情報は Secret fortis-backup-client-tls(クライアント証明書。SAN fortis://client/recl。
@@ -15,7 +16,8 @@
 # - 保存先 A の限界: Ceph 障害時は本体と同時に失われる。RGW 複製は同一 Ceph のため
 #   サイト障害には耐えない（PVC 誤削除・破損からの復旧用）。真の off-site は別途。
 # - RGW 資格情報は手動ブートストラップの Secret fortis-s3（endpoint/bucket/access-key/
-#   secret-key。CephObjectStoreUser fortis の発行値を格納）。AppProject 制限ではなく
+#   secret-key。CephObjectStoreUser fortis の発行値を格納。operator 停止中は
+#   radosgw-admin 直作だったが、復旧後に CR 化済み）。AppProject 制限ではなく
 #   Bitwarden 未登録のための暫定（Bitwarden に fortis-s3 を登録したら BitwardenSecret 化）。
 # - リストア試験: fortis-restore-test-cronjob.yaml(手動実行)。
 apiVersion: batch/v1
