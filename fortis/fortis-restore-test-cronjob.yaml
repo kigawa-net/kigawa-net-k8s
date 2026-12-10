@@ -48,6 +48,16 @@ spec:
           automountServiceAccountToken: false
           imagePullSecrets:
             - name: harbor-registry
+          # RBD の PVC を使うため、Ceph CSI のあるノードに限定する
+          # （fortis-backup-cj と同じ理由。canal-cni=enabled のノードに載る）。
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: canal-cni
+                        operator: In
+                        values: ["enabled"]
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
