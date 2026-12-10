@@ -15,10 +15,9 @@
 #   サーバの FORTIS_ALLOWED_PRINCIPALS=recl で許可されるもの)を使う。
 # - 保存先 A の限界: Ceph 障害時は本体と同時に失われる。RGW 複製は同一 Ceph のため
 #   サイト障害には耐えない（PVC 誤削除・破損からの復旧用）。真の off-site は別途。
-# - RGW 資格情報は手動ブートストラップの Secret fortis-s3（endpoint/bucket/access-key/
-#   secret-key。CephObjectStoreUser fortis の発行値を格納。operator 停止中は
-#   radosgw-admin 直作だったが、復旧後に CR 化済み）。AppProject 制限ではなく
-#   Bitwarden 未登録のための暫定（Bitwarden に fortis-s3 を登録したら BitwardenSecret 化）。
+# - RGW 資格情報は Secret fortis-s3（endpoint/bucket/access-key/secret-key）。
+#   access-key/secret-key は Bitwarden（fortis/fortis-s3-bws.yaml）から同期。
+#   endpoint/bucket は固定値のため Secret に直書きのまま。
 # - リストア試験: fortis-restore-test-cronjob.yaml(手動実行)。
 apiVersion: batch/v1
 kind: CronJob
