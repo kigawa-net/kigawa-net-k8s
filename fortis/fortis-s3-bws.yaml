@@ -1,0 +1,32 @@
+# Fortis の RGW 複製用資格情報。Bitwarden Secrets Manager から同期する
+# （リポジトリに実値を置かない）。
+#
+# Bitwarden プロジェクト infra に作成済み:
+#   fortis-s3/endpoint     RGW エンドポイント（クラスタ内固定値）
+#   fortis-s3/bucket       バケット名（fortis-backups）
+#   fortis-s3/access-key   RGW ユーザー fortis のアクセスキー（CephObjectStoreUser 発行値）
+#   fortis-s3/secret-key   同シークレットキー
+#
+# 注意: BitwardenSecret は map に無いキーを Secret から消すため、
+# endpoint/bucket も BW 側に持たせて 4 キー全 map している。
+# （初回投入時に endpoint/bucket が消えて Job が CreateContainerConfigError になった）
+apiVersion: k8s.bitwarden.com/v1
+kind: BitwardenSecret
+metadata:
+  name: fortis-s3
+  namespace: kigawa-net-fortis
+spec:
+  organizationId: "a2b57f3d-6e2b-4467-b499-b31e00bfd804"
+  secretName: fortis-s3
+  authToken:
+    secretName: bitwarden-sec
+    secretKey: token
+  map:
+    - bwSecretId: "59f23dff-3607-4d03-8a97-b51c00389ece"
+      secretKeyName: endpoint
+    - bwSecretId: "95bc2068-3fab-4537-a032-b51c00389f75"
+      secretKeyName: bucket
+    - bwSecretId: "cda165d1-d3c8-42e3-939b-b51c003001fd"
+      secretKeyName: access-key
+    - bwSecretId: "746e5d97-3d41-407d-976d-b51c003002a3"
+      secretKeyName: secret-key
