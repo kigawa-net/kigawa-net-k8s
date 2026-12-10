@@ -19,7 +19,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: ai-scheduler
-          image: harbor.kigawa.net/library/ai-scheduler:main-0bd431a41b2a7179ce3acb7416d5a4ae35c24bd7
+          image: harbor.kigawa.net/library/ai-scheduler:main-f9936684170ba9754812c93697c58fcd8d0a10c7
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
