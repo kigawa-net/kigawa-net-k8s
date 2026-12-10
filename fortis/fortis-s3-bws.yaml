@@ -2,15 +2,14 @@
 # （リポジトリに実値を置かない）。
 #
 # Bitwarden プロジェクト infra に作成済み:
-#   fortis-s3/access-key  RGW ユーザー fortis のアクセスキー（CephObjectStoreUser 発行値）
-#   fortis-s3/secret-key  同シークレットキー
+#   fortis-s3/endpoint     RGW エンドポイント（クラスタ内固定値）
+#   fortis-s3/bucket       バケット名（fortis-backups）
+#   fortis-s3/access-key   RGW ユーザー fortis のアクセスキー（CephObjectStoreUser 発行値）
+#   fortis-s3/secret-key   同シークレットキー
 #
-# 同期先 Secret fortis-s3 は endpoint/bucket も含む。endpoint/bucket は
-# クラスタ内で変わらない固定値なので、手動 Secret 作成時に格納した値を残す:
-# BitwardenSecret は map にあるキーだけを管理し、他は触らない（onlyMappedSecrets
-# 未指定＝既存キーは維持される。念のため上書き後は目視確認すること）。
-# なお初回は手動 Secret fortis-s3 が既にあるため、その access-key/secret-key が
-# 同値に置き換わるだけ。endpoint/bucket は維持される。
+# 注意: BitwardenSecret は map に無いキーを Secret から消すため、
+# endpoint/bucket も BW 側に持たせて 4 キー全 map している。
+# （初回投入時に endpoint/bucket が消えて Job が CreateContainerConfigError になった）
 apiVersion: k8s.bitwarden.com/v1
 kind: BitwardenSecret
 metadata:
@@ -23,6 +22,10 @@ spec:
     secretName: bitwarden-sec
     secretKey: token
   map:
+    - bwSecretId: "59f23dff-3607-4d03-8a97-b51c00389ece"
+      secretKeyName: endpoint
+    - bwSecretId: "95bc2068-3fab-4537-a032-b51c00389f75"
+      secretKeyName: bucket
     - bwSecretId: "cda165d1-d3c8-42e3-939b-b51c003001fd"
       secretKeyName: access-key
     - bwSecretId: "746e5d97-3d41-407d-976d-b51c003002a3"
