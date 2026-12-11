@@ -4,7 +4,10 @@ metadata:
   name: opencode-backend
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
+  replicas: 0
+  # 初期値は 0。ArgoCD の auto-sync でマージ直後に pod が起動して main と
+  # 同時起動 (SQLite 破損) になるのを防ぐ。切替時に 1 に scale する。
+  # (切替手順は opencode/backend/README.md)
   # SQLite (opencode.db) is shared with main over NFS. Never run both at once.
   strategy:
     type: Recreate
