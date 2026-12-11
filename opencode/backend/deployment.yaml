@@ -27,7 +27,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-752991bb8056c9cf95a7db09bf64525156721f2c
+          image: harbor.kigawa.net/private/opencode-backend:main-854b2234a320a7f1b3e46958c3609d6750d7b8c0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
