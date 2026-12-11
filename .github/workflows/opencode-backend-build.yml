@@ -1,0 +1,26 @@
+# opencode-backend のイメージだけをビルドする。マニフェスト(opencode/backend/*.yaml)の
+# 変更は ArgoCD が main マージで自動 sync するが、イメージのビルド・push と
+# deployment.yaml のタグ更新はこのワークフローが行う(release.yml の再利用)。
+name: opencode-backend-build
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'opencode/backend/**'
+      - '.github/workflows/opencode-backend-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build-backend:
+    uses: ./.github/workflows/release.yml
+    with:
+      name: opencode-backend
+      harborProject: private
+      manifestFile: opencode/backend/deployment.yaml
+      repository: kigawa-net/kigawa-net-k8s
+      dockerFile: opencode/backend/Dockerfile
+      yamlPath: '.spec.template.spec.containers[0].image'
+    secrets:
+      HARBOR_PASS: ${{ secrets.HARBOR_PASS }}
+      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
