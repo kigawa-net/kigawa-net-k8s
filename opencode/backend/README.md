@@ -24,20 +24,20 @@ kubectl --context prod -n develop get secret harbor-registry -o yaml \
   | kubectl --context prod apply -f -
 ```
 
-## ビルド & push (main 上, バイナリはコミットしない)
+## ビルド & push (CI が行う。手作業不要)
 
-```bash
-cd opencode/backend
-cp ~/.opencode/bin/opencode ./opencode   # v2.3.0 固定
-docker build -t harbor.kigawa.net/private/opencode-backend:v2.3.0 .
-docker push harbor.kigawa.net/private/opencode-backend:v2.3.0
-shred -u ./opencode
-```
+`opencode/backend/**` を main にマージすると `.github/workflows/opencode-backend-build.yml`
+がイメージをビルドし Harbor (`private/opencode-backend:main-<sha>`) に push、
+`deployment.yaml` のタグを更新して main に bot コミットする (ArgoCD が sync)。
+opencode 本体の版固定は `opencode/backend/Dockerfile` の `ARG OPENCODE_VERSION` で行う。
 
 ## デプロイ
 
 ```bash
 # forgejo が source of truth (github は片方向 mirror。github への push 禁止)
+```
+
+`hardware/main` の apply は infra リポジトリの CI が行う (手作業の sudo 不要)。
 git -C /home/kigawa/dev/kigawa-net/kigawa-net-k8s-wt-opencode-backend push forgejo wt/opencode-backend-pod:main
 # ArgoCD 同期 or 手動適用:
 kubectl --context prod apply -f opencode/backend/pvc-scratch.yaml

@@ -1,5 +1,2 @@
 # Ignore actual Secret manifests (kind: Secret), but allow ExternalSecret manifests
 # Use naming convention: *-secret.yaml for Secrets, *-external-secret.yaml for ExternalSecrets
-# Local build artifact, never commit (240MB). Copied from main's
-# ~/.opencode/bin/opencode at build time for exact version pin (v2.3.0).
-/opencode/backend/opencode
