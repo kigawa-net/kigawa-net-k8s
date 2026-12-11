@@ -6,24 +6,19 @@
 # baton 改修は不要 (service.json を毎リクエスト読み直す既存動作 + entrypoint が
 # url を NodePort 到達可能アドレスに書き換えるため)。
 
-## 前提 (初回のみ, main 上で sudo 実行)
+## 前提 (初回のみ。IaC で適用)
 
 ```bash
-# 1. NFS サーバ導入 + exports (prod ノードは 192.168.1.0/24)
-sudo apt install -y nfs-kernel-server
-sudo tee -a /etc/exports <<'EOF'
-/home/kigawa/.local/share/opencode 192.168.1.0/24(rw,sync,no_subtree_check,no_root_squash)
-/home/kigawa/.local/state/opencode 192.168.1.0/24(rw,sync,no_subtree_check,no_root_squash)
-/home/kigawa/.config/opencode 192.168.1.0/24(rw,sync,no_subtree_check,no_root_squash)
-/home/kigawa/dev 192.168.1.0/24(rw,sync,no_subtree_check,no_root_squash)
-EOF
-sudo exportfs -ra
-sudo ufw allow from 192.168.1.0/24 to any port nfs
+# kigawa-net/infra リポジトリの hardware/main が NFS サーバを管理する。
+# 手作業の sudo は不要。
+cd /home/kigawa/dev/kigawa-net/infra
+./hardware/run.sh main plan    # BWS_ACCESS_TOKEN が必要
+./hardware/run.sh main apply
+```
 
-# 2. docker daemon 起動 (停止している場合)
-sudo systemctl start docker
-
-# 3. harbor pull secret を ns に複写 (初回のみ, sudo 不要)
+適用内容: nfs-kernel-server 導入、/etc/exports に管理ブロック (4 行、
+prod LAN 192.168.1.0/24 に rw)、ufw で 2049/tcp 許可 (有効なときのみ)、
+nfs-server + docker 有効化。詳細は `hardware/modules/nfs-server/`。
 kubectl --context prod -n develop get secret harbor-registry -o yaml \
   | sed 's/namespace: develop/namespace: kigawa-net-opencode/' \
   | kubectl --context prod apply -f -
