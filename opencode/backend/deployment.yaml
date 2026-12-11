@@ -4,9 +4,9 @@ metadata:
   name: opencode-backend
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
-  # 切替済みのため 1。SQLite 共有のため main の opencode と同時起動は禁止
-  # (戻すときは main 側を先に止める。手順は opencode/backend/README.md)。
+  replicas: 0
+  # pod が CrashLoopBackOff (exit 0 で約10秒ごとに終了) のため 0 に戻す。
+  # main の opencode と同時起動は SQLite 破損のため禁止。次回切替時に 1 へ。
   # SQLite (opencode.db) is shared with main over NFS. Never run both at once.
   strategy:
     type: Recreate
@@ -36,9 +36,11 @@ spec:
               value: /home/kigawa
             - name: OPENCODE_PORT
               value: "8080"
-            # Baton on main reaches the pod via main's NodePort.
+            # Baton(host) は ClusterIP/PodIP に届かず、main の kube-proxy も
+            # NodePort を bind しない。健全な kube-proxy を持つ worker1 の
+            # NodePort (全 healthy ノードで有効) を指定する。
             - name: OPENCODE_PUBLIC_URL
-              value: "http://192.168.1.242:30080"
+              value: "http://192.168.1.105:30080"
           volumeMounts:
             # Shared with main (NFS exports on main, see README). Switchover only.
             - name: share-opencode
@@ -53,12 +55,12 @@ spec:
             # Dedicated scratch (user chose both).
             - name: scratch
               mountPath: /scratch
-          # requests は worker3 の空き (cpu 35m / mem 8Gi) に合わせた最小値。
+          # requests は worker3 の空き (2026-12-11 時点で cpu 25m / mem 8Gi) に合わせた最小値。
           # limits で保護する前提の Burstable 運用。クラスタに空きができたら引き上げる。
-          # (2026-12-11: worker4 DiskPressure + worker1/5 mem 99% のため)
+          # (worker4 DiskPressure + worker1/5 mem 99% のため。worker3 の空きは変動する)
           resources:
             requests:
-              cpu: 30m
+              cpu: 20m
               memory: 2Gi
             limits:
               cpu: "4"
