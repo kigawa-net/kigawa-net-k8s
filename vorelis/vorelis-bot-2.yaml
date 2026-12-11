@@ -63,7 +63,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bot
-          image: harbor.kigawa.net/library/vorelis-bot:4b39aae9d8bfe01112c400b596935a2e600af4c7
+          image: harbor.kigawa.net/library/vorelis-bot:115bf2ad432a33145f975d1bcaff67a57f8a0417
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
