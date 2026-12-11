@@ -3,8 +3,10 @@
 # 構成: main の opencode-main.service (`opencode serve --service`) と同じものを
 # pod で動かす。state は main と共有 (NFS)、作業場は main の /home/kigawa/dev
 # をマウント + 専用 PVC (/scratch) の両方。SQLite 共有のため同時起動は禁止。
-# baton 改修は不要 (service.json を毎リクエスト読み直す既存動作 + entrypoint が
-# url を NodePort 到達可能アドレスに書き換えるため)。
+# service.json は書き換えない (opencode は自分のファイルの変更を検知して exit 0 する)。
+# service.json の url は http://0.0.0.0:8080 になるので、baton 側で
+# OPENCODE_URL=http://192.168.1.105:30080 を設定して url だけ上書きする
+# (パスワードは service.json から毎リクエスト読む。要 baton 19493fe 以降)。
 
 ## 前提 (初回のみ。IaC で適用)
 
@@ -54,12 +56,10 @@ systemctl --user stop opencode-main
 # 2. pod を起動
 kubectl --context prod -n kigawa-net-opencode scale deploy/opencode-backend --replicas=1
 
-# 3. service.json が NodePort URL に書き換わったことを確認
-python3 -c "import json;print(json.load(open('/home/kigawa/.local/state/opencode/service.json'))['url'])"
-# -> http://192.168.1.242:30080 のはず
-curl -s -m 5 http://192.168.1.242:30080/api/info -u opencode:$(python3 -c "import json;print(json.load(open('/home/kigawa/.local/state/opencode/service.json'))['password'])") | head -c 200; echo
+# 3. NodePort 経由で応答することを確認 (service.json の url は 0.0.0.0:8080 のままで正常)
+curl -s -m 5 http://192.168.1.105:30080/api/info -u opencode:$(python3 -c "import json;print(json.load(open('/home/kigawa/.local/state/opencode/service.json'))['password'])") | head -c 200; echo
 
-# 4. baton はそのまま (service.json 経由で新 backend に繋がる)。動作確認:
+# 4. baton.service に Environment=OPENCODE_URL=http://192.168.1.105:30080 を設定して再起動。動作確認:
 curl -s -m 5 http://192.168.1.242:8788/api/sessions -H "Authorization: Bearer <baton-token>" | head -c 200; echo
 ```
 
@@ -68,8 +68,7 @@ curl -s -m 5 http://192.168.1.242:8788/api/sessions -H "Authorization: Bearer <b
 ```bash
 kubectl --context prod -n kigawa-net-opencode scale deploy/opencode-backend --replicas=0
 systemctl --user start opencode-main
-python3 -c "import json;print(json.load(open('/home/kigawa/.local/state/opencode/service.json'))['url'])"
-# -> http://127.0.0.1:49374 に戻るはず
+# baton.service の OPENCODE_URL を外して再起動する (main 版の service.json url は 127.0.0.1:49374)
 ```
 
 ## 注意
