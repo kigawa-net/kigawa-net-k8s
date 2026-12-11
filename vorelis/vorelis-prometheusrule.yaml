@@ -89,6 +89,15 @@ spec:
             summary: 音声が残っていない完了録音がある
             description: トラックはあるのにセグメントが無い COMPLETED。受信はできたが保存に失敗した取りこぼしで、自然回復しない。Web の録音一覧の「無音」フィルタで該当を確認し、bot の spool 書き込みと processing_jobs を見る（AsyncSegmentSink の Could not store a segment）。
 
+        - alert: VorelisLeaseRenewFailures
+          expr: sum(rate(vorelis_lease_renew_failures_total[10m])) > 0.03
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: チャンネルリースの更新が失敗している
+            description: bot が DB にリースを更新できない。DB プール枯渇やフェイルオーバー直後の旧 primary 固定が疑わしい（ADR 0051）。更新できないまま TTL を過ぎると録音が止まり orphaned になる。
+
         - alert: VorelisJobRunningTooLong
           expr: max(vorelis_jobs_running_stale) > 0
           for: 15m
