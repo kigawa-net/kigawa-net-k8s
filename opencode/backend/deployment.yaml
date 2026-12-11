@@ -4,10 +4,9 @@ metadata:
   name: opencode-backend
   namespace: kigawa-net-opencode
 spec:
-  replicas: 0
-  # 初期値は 0。ArgoCD の auto-sync でマージ直後に pod が起動して main と
-  # 同時起動 (SQLite 破損) になるのを防ぐ。切替時に 1 に scale する。
-  # (切替手順は opencode/backend/README.md)
+  replicas: 1
+  # 切替済みのため 1。SQLite 共有のため main の opencode と同時起動は禁止
+  # (戻すときは main 側を先に止める。手順は opencode/backend/README.md)。
   # SQLite (opencode.db) is shared with main over NFS. Never run both at once.
   strategy:
     type: Recreate
@@ -54,10 +53,13 @@ spec:
             # Dedicated scratch (user chose both).
             - name: scratch
               mountPath: /scratch
+          # requests は worker3 の空き (cpu 35m / mem 8Gi) に合わせた最小値。
+          # limits で保護する前提の Burstable 運用。クラスタに空きができたら引き上げる。
+          # (2026-12-11: worker4 DiskPressure + worker1/5 mem 99% のため)
           resources:
             requests:
-              cpu: 500m
-              memory: 4Gi
+              cpu: 30m
+              memory: 2Gi
             limits:
               cpu: "4"
               memory: 16Gi
