@@ -80,6 +80,16 @@ systemctl --user start opencode-main
 - `server.password` (opencode.json) は無視される (実測)。認証は毎起動
   ランダム生成される service.json の password のみ。
 
+## 履歴(SQLite)の置き場所: Ceph RBD
+
+default pod(`opencode-backend`)の履歴(`opencode.db`)は、専用の Ceph RBD(`pvc-data.yaml` の `opencode-backend-data`、RWO)に置く。
+
+- 理由: SQLite を NFS 越しに main と共有すると破損した(2026-12-12 と 12-13 に `database disk image is malformed`)。WAL の共有メモリは、複数のホストから、NFS 越しには安全に使えない。
+- `XDG_DATA_HOME=/data/opencode` で、データ(`opencode.db` と `auth.json`)をそこに向ける。NFS の share は `/nfs/share` に読み取り専用でマウントし、`auth.json` を、無いときだけコピーする。
+- RWO なので `strategy: Recreate` のまま。
+- **初回の切替**: PVC は空で始まる。履歴を引き継ぐときは、pod を 0 にして、main 側の opencode を全部止めてから、`opencode.db` を PVC にコピーする(`PRAGMA wal_checkpoint(TRUNCATE)` 後、または `-wal` / `-shm` も一緒に)。
+- main の opencode(`opencode-main.service`)と pod の同時起動は、引き続き禁止(別の DB になるので、履歴が分かれる)。
+
 ## プロジェクト別 pod
 
 `deployment.yaml` / `service.yaml` に、プロジェクトごとの pod(例: `opencode-backend-baton`、NodePort 30081)を追加する。
