@@ -95,3 +95,104 @@ spec:
         - name: scratch
           persistentVolumeClaim:
             claimName: opencode-backend-scratch
+---
+# プロジェクト別 pod: baton。baton(~/dev/kigawa-net/baton)のセッション専用の OpenCode。
+# 履歴(SQLite)を default の pod と分けるため、XDG_DATA_HOME / XDG_STATE_HOME を、同じ NFS export の中の
+# pods/baton に向ける(新しい export は不要)。auth.json は起動時に default からコピーする。
+# 接続先は baton の ~/.config/baton/backends.json(README 参照)。イメージタグは CI が default と同時に更新する。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencode-backend-baton
+  namespace: kigawa-net-opencode
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opencode-backend-baton
+  template:
+    metadata:
+      labels:
+        app: opencode-backend-baton
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      imagePullSecrets:
+        - name: harbor-registry
+      containers:
+        - name: opencode
+          image: harbor.kigawa.net/private/opencode-backend:main-4002c85adfa297de3eaff772ee9e3fe0f61e9159
+          imagePullPolicy: IfNotPresent
+          # XDG_DATA_HOME / XDG_STATE_HOME を、NFS 上の pods/baton に向ける(履歴を default と分ける)。
+          # 認証情報は default の auth.json を、無いときだけコピーする。
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /nfs/share/pods/baton/opencode /nfs/state/pods/baton/opencode
+              [ -f /nfs/share/pods/baton/opencode/auth.json ] || cp /nfs/share/auth.json /nfs/share/pods/baton/opencode/auth.json
+              exec /usr/local/bin/entrypoint.sh
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: HOME
+              value: /home/kigawa
+            - name: OPENCODE_PORT
+              value: "8080"
+            - name: XDG_DATA_HOME
+              value: /nfs/share/pods/baton
+            - name: XDG_STATE_HOME
+              value: /nfs/state/pods/baton
+          volumeMounts:
+            - name: share-opencode
+              mountPath: /nfs/share
+            - name: state-opencode
+              mountPath: /nfs/state
+            - name: config-opencode
+              mountPath: /home/kigawa/.config/opencode
+            - name: dev
+              mountPath: /home/kigawa/dev
+            - name: scratch
+              mountPath: /scratch
+          resources:
+            requests:
+              cpu: 20m
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+      volumes:
+        - name: share-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.local/share/opencode
+        - name: state-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.local/state/opencode
+        - name: config-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.config/opencode
+        - name: dev
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/dev
+        - name: scratch
+          emptyDir: {}
