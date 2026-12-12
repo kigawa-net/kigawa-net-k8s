@@ -26,7 +26,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-9149d5afccb1011b84c35d25d83e85b9e6b9710e
+          image: harbor.kigawa.net/private/opencode-backend:main-56a9d0109b845bd2b704e9a795e4d60a4194cac1
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -128,7 +128,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-9149d5afccb1011b84c35d25d83e85b9e6b9710e
+          image: harbor.kigawa.net/private/opencode-backend:main-56a9d0109b845bd2b704e9a795e4d60a4194cac1
           imagePullPolicy: IfNotPresent
           # XDG_DATA_HOME / XDG_STATE_HOME を、NFS 上の pods/baton に向ける(履歴を default と分ける)。
           # 認証情報は default の auth.json を、無いときだけコピーする。
@@ -231,7 +231,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-9149d5afccb1011b84c35d25d83e85b9e6b9710e
+          image: harbor.kigawa.net/private/opencode-backend:main-56a9d0109b845bd2b704e9a795e4d60a4194cac1
           imagePullPolicy: IfNotPresent
           # XDG_DATA_HOME / XDG_STATE_HOME を、NFS 上の pods/infra に向ける(履歴を default と分ける)。
           # 認証情報は default の auth.json を、無いときだけコピーする。
