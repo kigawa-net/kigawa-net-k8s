@@ -94,7 +94,8 @@ default pod(`opencode-backend`)の履歴(`opencode.db`)は、専用の Ceph RBD(
 
 `deployment.yaml` / `service.yaml` に、プロジェクトごとの pod(例: `opencode-backend-baton`、NodePort 30081)を追加する。
 
-- 履歴(SQLite)は default と分ける。`XDG_DATA_HOME` / `XDG_STATE_HOME` を、既存の NFS export の中の `pods/<name>` に向けるので、新しい export は要らない。
+- 履歴(SQLite)は default と分け、pod ごとの専用の Ceph RBD(`pvc-data-pods.yaml` の `opencode-backend-<name>-data`、RWO)に置く。`XDG_DATA_HOME=/data/opencode` に向ける。`XDG_STATE_HOME` は、既存の NFS export の中の `pods/<name>` のまま。
+- 新しい pod を足すときは、`pvc-data-pods.yaml` に PVC を足す(NFS に SQLite を置かない)。既存の履歴を引き継ぐときは、pod を 0 にして、`/nfs/share/pods/<name>/` の中身を、PVC にコピーする。
 - `auth.json` は起動時に default のものを、無いときだけコピーする。設定(`~/.config/opencode`)と `dev` は共有。
 - イメージタグは、CI が `deployment.yaml` の全 Deployment を同時に更新する(`yamlPath` が `select(.kind == "Deployment")`)。
 - 接続: baton の `~/.config/baton/backends.json` に、`url: http://192.168.1.105:30081`、`password_file: /home/kigawa/.local/state/opencode/pods/<name>/opencode/service.json`、`directories` を書く(baton の README 参照)。
