@@ -36,6 +36,9 @@ spec:
               value: /home/kigawa
             - name: OPENCODE_PORT
               value: "8080"
+            # service.json(--service)を使わず、固定パスワードで起動する(自滅の防止)。baton は password_file で読む。
+            - name: OPENCODE_PASSWORD_FILE
+              value: /home/kigawa/.local/state/opencode/pod-default.password
           volumeMounts:
             # Shared with main (NFS exports on main, see README). Switchover only.
             - name: share-opencode
@@ -149,6 +152,8 @@ spec:
               value: /nfs/share/pods/baton
             - name: XDG_STATE_HOME
               value: /nfs/state/pods/baton
+            - name: OPENCODE_PASSWORD_FILE
+              value: /nfs/state/pods/baton/opencode/pod.password
           volumeMounts:
             - name: share-opencode
               mountPath: /nfs/share
