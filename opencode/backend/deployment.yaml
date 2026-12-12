@@ -118,8 +118,8 @@ spec:
             claimName: opencode-backend-data
 ---
 # プロジェクト別 pod: baton。baton(~/dev/kigawa-net/baton)のセッション専用の OpenCode。
-# 履歴(SQLite)を default の pod と分けるため、XDG_DATA_HOME / XDG_STATE_HOME を、同じ NFS export の中の
-# pods/baton に向ける(新しい export は不要)。auth.json は起動時に default からコピーする。
+# 履歴(SQLite)は、専用の Ceph RBD(opencode-backend-baton-data)に置く(XDG_DATA_HOME=/data/opencode)。
+# XDG_STATE_HOME は、NFS 上の pods/baton のまま。auth.json は起動時に default からコピーする。
 # 接続先は baton の ~/.config/baton/backends.json(README 参照)。イメージタグは CI が default と同時に更新する。
 apiVersion: apps/v1
 kind: Deployment
@@ -148,15 +148,15 @@ spec:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-d46ad6e8fc46fdc314acf1aca18239dfa0749cdb
           imagePullPolicy: IfNotPresent
-          # XDG_DATA_HOME / XDG_STATE_HOME を、NFS 上の pods/baton に向ける(履歴を default と分ける)。
+          # XDG_DATA_HOME を Ceph RBD(/data/opencode)に、XDG_STATE_HOME を NFS 上の pods/baton に向ける(履歴を default と分ける)。
           # 認証情報は default の auth.json を、無いときだけコピーする。
           command:
             - sh
             - -c
             - |
               set -e
-              mkdir -p /nfs/share/pods/baton/opencode /nfs/state/pods/baton/opencode
-              [ -f /nfs/share/pods/baton/opencode/auth.json ] || cp /nfs/share/auth.json /nfs/share/pods/baton/opencode/auth.json
+              mkdir -p /data/opencode/opencode /nfs/state/pods/baton/opencode
+              [ -f /data/opencode/opencode/auth.json ] || cp /nfs/share/auth.json /data/opencode/opencode/auth.json
               exec /usr/local/bin/entrypoint.sh
           ports:
             - name: http
@@ -167,14 +167,18 @@ spec:
             - name: OPENCODE_PORT
               value: "8080"
             - name: XDG_DATA_HOME
-              value: /nfs/share/pods/baton
+              value: /data/opencode
             - name: XDG_STATE_HOME
               value: /nfs/state/pods/baton
             - name: OPENCODE_PASSWORD_FILE
               value: /nfs/state/pods/baton/opencode/pod.password
           volumeMounts:
+            # 履歴(SQLite)は Ceph RBD。NFS の share は、auth.json のコピー元としてだけ読む。
+            - name: data
+              mountPath: /data/opencode
             - name: share-opencode
               mountPath: /nfs/share
+              readOnly: true
             - name: state-opencode
               mountPath: /nfs/state
             - name: config-opencode
@@ -201,6 +205,9 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 20
       volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: opencode-backend-baton-data
         - name: share-opencode
           nfs:
             server: 192.168.1.242
@@ -221,8 +228,8 @@ spec:
           emptyDir: {}
 ---
 # プロジェクト別 pod: infra。infra(~/dev/kigawa-net/infra)のセッション専用の OpenCode。
-# 履歴(SQLite)を default の pod と分けるため、XDG_DATA_HOME / XDG_STATE_HOME を、同じ NFS export の中の
-# pods/infra に向ける(新しい export は不要)。auth.json は起動時に default からコピーする。
+# 履歴(SQLite)は、専用の Ceph RBD(opencode-backend-infra-data)に置く(XDG_DATA_HOME=/data/opencode)。
+# XDG_STATE_HOME は、NFS 上の pods/infra のまま。auth.json は起動時に default からコピーする。
 # 接続先は baton の ~/.config/baton/backends.json(README 参照)。イメージタグは CI が default と同時に更新する。
 apiVersion: apps/v1
 kind: Deployment
@@ -251,15 +258,15 @@ spec:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-d46ad6e8fc46fdc314acf1aca18239dfa0749cdb
           imagePullPolicy: IfNotPresent
-          # XDG_DATA_HOME / XDG_STATE_HOME を、NFS 上の pods/infra に向ける(履歴を default と分ける)。
+          # XDG_DATA_HOME を Ceph RBD(/data/opencode)に、XDG_STATE_HOME を NFS 上の pods/infra に向ける(履歴を default と分ける)。
           # 認証情報は default の auth.json を、無いときだけコピーする。
           command:
             - sh
             - -c
             - |
               set -e
-              mkdir -p /nfs/share/pods/infra/opencode /nfs/state/pods/infra/opencode
-              [ -f /nfs/share/pods/infra/opencode/auth.json ] || cp /nfs/share/auth.json /nfs/share/pods/infra/opencode/auth.json
+              mkdir -p /data/opencode/opencode /nfs/state/pods/infra/opencode
+              [ -f /data/opencode/opencode/auth.json ] || cp /nfs/share/auth.json /data/opencode/opencode/auth.json
               exec /usr/local/bin/entrypoint.sh
           ports:
             - name: http
@@ -270,14 +277,18 @@ spec:
             - name: OPENCODE_PORT
               value: "8080"
             - name: XDG_DATA_HOME
-              value: /nfs/share/pods/infra
+              value: /data/opencode
             - name: XDG_STATE_HOME
               value: /nfs/state/pods/infra
             - name: OPENCODE_PASSWORD_FILE
               value: /nfs/state/pods/infra/opencode/pod.password
           volumeMounts:
+            # 履歴(SQLite)は Ceph RBD。NFS の share は、auth.json のコピー元としてだけ読む。
+            - name: data
+              mountPath: /data/opencode
             - name: share-opencode
               mountPath: /nfs/share
+              readOnly: true
             - name: state-opencode
               mountPath: /nfs/state
             - name: config-opencode
@@ -304,6 +315,9 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 20
       volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: opencode-backend-infra-data
         - name: share-opencode
           nfs:
             server: 192.168.1.242

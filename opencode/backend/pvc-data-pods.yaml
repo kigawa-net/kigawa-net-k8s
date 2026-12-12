@@ -1,0 +1,28 @@
+# プロジェクト別 pod(baton / infra)の履歴(SQLite)専用の Ceph RBD。
+# NFS 上の SQLite は、WAL の共有メモリの都合で安全でないため、ブロックデバイスに置く(pvc-data.yaml と同じ理由)。
+# RWO なので、各 Deployment は strategy: Recreate のまま。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencode-backend-baton-data
+  namespace: kigawa-net-opencode
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencode-backend-infra-data
+  namespace: kigawa-net-opencode
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 5Gi
