@@ -8,6 +8,9 @@ on:
       - main
     paths:
       - 'opencode/backend/**'
+      # CI が書き換えるタグ更新のコミットで、また起動して無限に再ビルドする(約20分ごとに pod が作り直された)のを防ぐ。
+      # マニフェストだけの変更は、イメージの再ビルドが要らず、ArgoCD が sync する。
+      - '!opencode/backend/deployment.yaml'
       - '.github/workflows/opencode-backend-build.yml'
   workflow_dispatch:
 
