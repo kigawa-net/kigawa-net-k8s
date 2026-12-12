@@ -15,7 +15,7 @@ ADD https://github.com/sst/opencode/releases/download/v${OPENCODE_VERSION}/openc
 
 # node:22-bookworm-slim には uid 1000 (node ユーザー) が既にいるため、
 # useradd は既存チェック付き。NFS 上の所有権は uid 基準なので名前は問わない。
-RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 \
+RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
   && echo "${OPENCODE_SHA256}  /tmp/opencode.tgz" | sha256sum -c - \
   && mkdir -p /tmp/oc && tar -xzf /tmp/opencode.tgz -C /tmp/oc && rm /tmp/opencode.tgz \
