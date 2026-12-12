@@ -1,8 +1,20 @@
 #!/bin/bash
-# opencode serve --service を起動するだけ。
-# service.json は書き換えない（opencode が自分のファイルの変更を検知して exit 0 するため）。
-# service.json の url は http://0.0.0.0:PORT になるので、baton 側で
-# OPENCODE_URL=<NodePort の URL> を設定して url だけ上書きする（パスワードは service.json から読む）。
+# opencode serve を起動するだけ。
+# OPENCODE_PASSWORD_FILE があるときは、--service を使わず、固定のパスワードで起動する。
+#   - --service の登録(service.json)は、外から書き換わると opencode が exit 0 で自滅する
+#     (pod が再起動を繰り返した)。pod では登録が要らないので使わない。
+#   - パスワードは、そのファイルに無ければ乱数で作り(0600)、以後は同じ値を使う。baton は同じファイルを
+#     password_file として読む(~/.config/baton/backends.json)。
+# OPENCODE_PASSWORD_FILE が無いときは、従来どおり --service で起動する。
 set -e
 PORT="${OPENCODE_PORT:-8080}"
+if [ -n "${OPENCODE_PASSWORD_FILE:-}" ]; then
+  if [ ! -s "$OPENCODE_PASSWORD_FILE" ]; then
+    mkdir -p "$(dirname "$OPENCODE_PASSWORD_FILE")"
+    ( umask 077; head -c 32 /dev/urandom | base64 | tr -d '/+=\n' > "$OPENCODE_PASSWORD_FILE" )
+  fi
+  OPENCODE_SERVER_PASSWORD="$(cat "$OPENCODE_PASSWORD_FILE")"
+  export OPENCODE_SERVER_PASSWORD
+  exec /usr/local/bin/opencode serve --hostname 0.0.0.0 --port "$PORT"
+fi
 exec /usr/local/bin/opencode serve --service --hostname 0.0.0.0 --port "$PORT"
