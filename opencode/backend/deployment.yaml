@@ -4,9 +4,9 @@ metadata:
   name: opencode-backend
   namespace: kigawa-net-opencode
 spec:
-  replicas: 0
-  # pod が CrashLoopBackOff (exit 0 で約10秒ごとに終了) のため 0 に戻す。
-  # main の opencode と同時起動は SQLite 破損のため禁止。次回切替時に 1 へ。
+  replicas: 1
+  # 2026-12-12 切替済み(entrypoint の自滅は #199 で解消)。ArgoCD の selfHeal が手動 scale を 0 に戻すため、リポジトリ側で 1 にする。
+  # main の opencode(opencode-main.service)と同時起動は SQLite 破損のため禁止。ロールバック時は 0 にしてから main を起動。
   # SQLite (opencode.db) is shared with main over NFS. Never run both at once.
   strategy:
     type: Recreate
