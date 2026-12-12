@@ -7,7 +7,8 @@ spec:
   replicas: 1
   # 2026-12-12 切替済み(entrypoint の自滅は #199 で解消)。ArgoCD の selfHeal が手動 scale を 0 に戻すため、リポジトリ側で 1 にする。
   # main の opencode(opencode-main.service)と同時起動は SQLite 破損のため禁止。ロールバック時は 0 にしてから main を起動。
-  # SQLite (opencode.db) is shared with main over NFS. Never run both at once.
+  # 履歴(SQLite: opencode.db)は、専用の Ceph RBD(opencode-backend-data)に置く。NFS 越しの共有は破損の原因だった。
+  # 設定・state・dev は引き続き main と NFS で共有する。
   strategy:
     type: Recreate
   selector:
@@ -28,6 +29,15 @@ spec:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-d46ad6e8fc46fdc314acf1aca18239dfa0749cdb
           imagePullPolicy: IfNotPresent
+          # XDG_DATA_HOME を、Ceph RBD(/data/opencode)に向ける。認証情報(auth.json)は、NFS の共有分を、無いときだけコピーする。
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /data/opencode/opencode
+              [ -f /data/opencode/opencode/auth.json ] || cp /nfs/share/auth.json /data/opencode/opencode/auth.json
+              exec /usr/local/bin/entrypoint.sh
           ports:
             - name: http
               containerPort: 8080
@@ -36,13 +46,18 @@ spec:
               value: /home/kigawa
             - name: OPENCODE_PORT
               value: "8080"
+            - name: XDG_DATA_HOME
+              value: /data/opencode
             # service.json(--service)を使わず、固定パスワードで起動する(自滅の防止)。baton は password_file で読む。
             - name: OPENCODE_PASSWORD_FILE
               value: /home/kigawa/.local/state/opencode/pod-default.password
           volumeMounts:
-            # Shared with main (NFS exports on main, see README). Switchover only.
+            # 履歴(SQLite)は Ceph RBD。NFS の share は、auth.json のコピー元としてだけ読む。
+            - name: data
+              mountPath: /data/opencode
             - name: share-opencode
-              mountPath: /home/kigawa/.local/share/opencode
+              mountPath: /nfs/share
+              readOnly: true
             - name: state-opencode
               mountPath: /home/kigawa/.local/state/opencode
             - name: config-opencode
@@ -98,6 +113,9 @@ spec:
         - name: scratch
           persistentVolumeClaim:
             claimName: opencode-backend-scratch
+        - name: data
+          persistentVolumeClaim:
+            claimName: opencode-backend-data
 ---
 # プロジェクト別 pod: baton。baton(~/dev/kigawa-net/baton)のセッション専用の OpenCode。
 # 履歴(SQLite)を default の pod と分けるため、XDG_DATA_HOME / XDG_STATE_HOME を、同じ NFS export の中の

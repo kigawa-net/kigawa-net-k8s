@@ -1,0 +1,15 @@
+# opencode-backend(default pod)の履歴(SQLite: opencode.db)専用の Ceph RBD。
+# SQLite を NFS 越しに main と共有すると破損するため(2026-12-12/13 に 2 回発生)、ブロックデバイスに置く。
+# RWO なので Deployment は strategy: Recreate のまま(同時に 2 つの pod が掴まない)。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencode-backend-data
+  namespace: kigawa-net-opencode
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 10Gi
