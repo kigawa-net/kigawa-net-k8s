@@ -79,3 +79,13 @@ systemctl --user start opencode-main
   実行中ヒューリスティクス表示のみ劣化し、リクエスト中継に影響なし。
 - `server.password` (opencode.json) は無視される (実測)。認証は毎起動
   ランダム生成される service.json の password のみ。
+
+## プロジェクト別 pod
+
+`deployment.yaml` / `service.yaml` に、プロジェクトごとの pod(例: `opencode-backend-baton`、NodePort 30081)を追加する。
+
+- 履歴(SQLite)は default と分ける。`XDG_DATA_HOME` / `XDG_STATE_HOME` を、既存の NFS export の中の `pods/<name>` に向けるので、新しい export は要らない。
+- `auth.json` は起動時に default のものを、無いときだけコピーする。設定(`~/.config/opencode`)と `dev` は共有。
+- イメージタグは、CI が `deployment.yaml` の全 Deployment を同時に更新する(`yamlPath` が `select(.kind == "Deployment")`)。
+- 接続: baton の `~/.config/baton/backends.json` に、`url: http://192.168.1.105:30081`、`password_file: /home/kigawa/.local/state/opencode/pods/<name>/opencode/service.json`、`directories` を書く(baton の README 参照)。
+- 追加するときは、Deployment と Service をコピーして、名前・`pods/<name>`・NodePort を変える。

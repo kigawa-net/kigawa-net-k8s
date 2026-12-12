@@ -23,7 +23,8 @@ jobs:
       manifestFile: opencode/backend/deployment.yaml
       repository: kigawa-net/kigawa-net-k8s
       dockerFile: opencode/backend/Dockerfile
-      yamlPath: '.spec.template.spec.containers[0].image'
+      # deployment.yaml は複数の Deployment(default と プロジェクト別)を持つ。全部のタグを同時に更新する。
+      yamlPath: '(select(.kind == "Deployment") | .spec.template.spec.containers[0].image)'
     secrets:
       HARBOR_PASS: ${{ secrets.HARBOR_PASS }}
       GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
