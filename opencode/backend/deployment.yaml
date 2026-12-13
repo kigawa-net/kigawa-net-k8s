@@ -51,7 +51,21 @@ spec:
             # service.json(--service)を使わず、固定パスワードで起動する(自滅の防止)。baton は password_file で読む。
             - name: OPENCODE_PASSWORD_FILE
               value: /home/kigawa/.local/state/opencode/pod-default.password
+            # エージェントがクラスタ/GitHub を操作するための資格情報(kigawa-net/infra#683 の運用改善)。
+            # 値は BitwardenItem(k8s.bitwarden.com/v1)から作る Secret に入れる。リポジトリには値を置かない。
+            # kubeconfig はファイルとして /home/kigawa/dev/.secrets にマウントする
+            # (~/.kube はこの Pod では永続しないため、NFS 上の dev 配下に置く)。
+            - name: KUBECONFIG
+              value: /home/kigawa/dev/.secrets/kubeconfig
+            - name: GH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opencode-agent-credentials
+                  key: gh-token
           volumeMounts:
+            - name: agent-credentials
+              mountPath: /home/kigawa/dev/.secrets
+              readOnly: true
             # 履歴(SQLite)は Ceph RBD。NFS の share は、auth.json のコピー元としてだけ読む。
             - name: data
               mountPath: /data/opencode
@@ -110,6 +124,16 @@ spec:
           nfs:
             server: 192.168.1.242
             path: /home/kigawa/dev
+        # クラスタ/GitHub の資格情報(kubeconfig + gh トークン)。
+        # BitwardenItem から BitwardenSecret が作る Secret(opencode-agent-credentials)。
+        # 中身はリポジトリに置かない。kubeconfig は 0400 で持たせる。
+        - name: agent-credentials
+          secret:
+            secretName: opencode-agent-credentials
+            defaultMode: 0400
+            items:
+              - key: kubeconfig
+                path: kubeconfig
         - name: scratch
           persistentVolumeClaim:
             claimName: opencode-backend-scratch

@@ -100,3 +100,17 @@ default pod(`opencode-backend`)の履歴(`opencode.db`)は、専用の Ceph RBD(
 - イメージタグは、CI が `deployment.yaml` の全 Deployment を同時に更新する(`yamlPath` が `select(.kind == "Deployment")`)。
 - 接続: baton の `~/.config/baton/backends.json` に、`url: http://192.168.1.105:30081`、`password_file: /home/kigawa/.local/state/opencode/pods/<name>/opencode/service.json`、`directories` を書く(baton の README 参照)。
 - 追加するときは、Deployment と Service をコピーして、名前・`pods/<name>`・NodePort を変える。
+
+## エージェント用の資格情報(kubeconfig / gh トークン)
+
+`deployment.yaml` の default pod は、Secret `opencode-agent-credentials` を
+`/home/kigawa/dev/.secrets` に読み取り専用でマウントし、`KUBECONFIG` と `GH_TOKEN` を設定する。
+エージェント(OpenCode)が kubectl / gh を使えるようにするため。
+
+- 値はリポジトリに置かない。`kigawa-net/infra` の `docs/manual-secrets.md` の台帳にあるとおり、
+  BWS 復旧までは手動作成(`kubectl -n kigawa-net-opencode create secret generic opencode-agent-credentials
+  --from-file=kubeconfig=... --from-literal=gh-token=...`)。
+- Pod の `$HOME` は NFS 上の `/home/kigawa` だが、`~/.kube` は Pod 再作成で消えるため、
+  kubeconfig は NFS 上の `dev` 配下(`/home/kigawa/dev/.secrets/kubeconfig`)に置く。
+- 権限は最小にする。kubeconfig は読み取り専用の ServiceAccount か、必要な Namespace だけの
+  Role/ClusterRole に絞るのが望ましい(現状は復旧作業のため cluster-admin)。
