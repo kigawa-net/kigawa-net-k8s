@@ -284,6 +284,10 @@ spec:
               value: /data/opencode
             - name: XDG_STATE_HOME
               value: /nfs/state/pods/infra
+            # 実験: 起動直後の /api/provider が約70秒かかる(models.dev 取得が起動処理に押されて 10s タイムアウトを繰り返す)。
+            # ファイル監視の初期化が原因か切り分けるため、まず使われていない infra だけで止めて測る。
+            - name: OPENCODE_DISABLE_FILEWATCHER
+              value: "true"
             - name: OPENCODE_PASSWORD_FILE
               value: /nfs/state/pods/infra/opencode/pod.password
           volumeMounts:
