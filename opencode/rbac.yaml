@@ -1,0 +1,50 @@
+# OpenCode backend pod から kubectl を使うための RBAC。
+#
+# これまでは手元(main)の cluster-admin 相当の kubeconfig を pod に持ち込んでいたが、
+# 資格情報を配らず pod の ServiceAccount(in-cluster)トークンで操作できるようにする。
+# トークンは kubelet がローテートし、pod 内の ~/.kube へは
+# ~/.config/opencode/bin/restore-tools.sh が毎回作り直す。
+#
+# 権限は kubectl での調査・適用(apply/delete/exec/port-forward 等)を想定して
+# cluster-admin を付ける。pod 内のプロセスはこの権限を持てるため、
+# 信頼できないコードを pod 内で実行しないこと。
+#
+# 段階移行:
+#   - 将来の pod は ServiceAccount `opencode-backend` を使う(baton が新規 pod に設定)。
+#   - 既存 pod は Deployment に serviceAccountName 未指定(= default)のため、
+#     暫定で default SA にも付ける(binding 2)。opencode-backend SA で
+#     pod を作り直したら binding 2 は削除する。
+#   - 同 namespace の opencode-oauth2-proxy は公開エンドポイントだが、
+#     automountServiceAccountToken: false にしてトークンを持たせない。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opencode-backend
+  namespace: kigawa-net-opencode
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opencode-backend-admin
+subjects:
+  - kind: ServiceAccount
+    name: opencode-backend
+    namespace: kigawa-net-opencode
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io
+---
+# 暫定: 既存 pod は serviceAccountName 未指定(= default)。pod を作り直したら削除する。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opencode-backend-default-admin
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: kigawa-net-opencode
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io
