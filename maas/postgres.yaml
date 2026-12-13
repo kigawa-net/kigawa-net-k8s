@@ -13,6 +13,36 @@ spec:
       labels:
         app: maas-postgres
     spec:
+      # MAAS 管理のマシン(k8s-worker3・k8s-worker5)は、ブート順がネットワーク優先で、起動のたびに MAAS(Region と DB)に
+      # 「ローカルのディスクから起動せよ」と答えてもらう。Region・DB がそのノードに載っていると、ノードが落ちたときに、
+      # MAAS も落ちて、自分で起動できない(2026-12-13。worker3 が停止し、PXE が TFTP を取れず、起動できなかった)。
+      # そのため、MAAS 管理のマシンには載せず、MAAS の Rack がある k8s2(次に k8s4)に寄せる。
+      # control-plane の taint は許容する(kubeadm の既定の NoSchedule)。
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["k8s-worker3", "k8s-worker5"]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k8s2"]
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k8s4"]
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
       containers:
         - name: postgres
           image: postgres:14
