@@ -48,6 +48,10 @@ spec:
               value: "8080"
             - name: XDG_DATA_HOME
               value: /data/opencode
+            # HuggingFace のモデル(faster-whisper で約1.6GB)をコンテナのローカル領域に落とすと、
+            # ephemeral-storage が膨らんでノードの DiskPressure で pod が追い出される。専用 PVC に逃がす。
+            - name: HF_HOME
+              value: /scratch/huggingface
             # service.json(--service)を使わず、固定パスワードで起動する(自滅の防止)。baton は password_file で読む。
             - name: OPENCODE_PASSWORD_FILE
               value: /home/kigawa/.local/state/opencode/pod-default.password
