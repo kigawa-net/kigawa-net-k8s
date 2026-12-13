@@ -13,6 +13,9 @@ spec:
       labels:
         app: opencode-oauth2-proxy
     spec:
+      # 公開エンドポイントの Pod。default SA に cluster-admin を付けている間
+      # (rbac.yaml の段階移行) にトークンを持たせない。
+      automountServiceAccountToken: false
       containers:
         - name: oauth2-proxy
           image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
