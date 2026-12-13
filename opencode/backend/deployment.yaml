@@ -55,7 +55,22 @@ spec:
             # service.json(--service)を使わず、固定パスワードで起動する(自滅の防止)。baton は password_file で読む。
             - name: OPENCODE_PASSWORD_FILE
               value: /home/kigawa/.local/state/opencode/pod-default.password
+            # エージェントが kubectl / gh を使うための資格情報(kigawa-net/infra#683)。
+            # 値はリポジトリに置かない。Secret が無くても Pod は起動できるよう optional にする
+            # (未作成でも Recreate で止まらない)。kubeconfig は NFS 上の dev 配下
+            # (~/.kube は Pod 再作成で消えるため)。
+            - name: KUBECONFIG
+              value: /home/kigawa/dev/.secrets/kubeconfig
+            - name: GH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opencode-agent-credentials
+                  key: gh-token
+                  optional: true
           volumeMounts:
+            - name: agent-credentials
+              mountPath: /home/kigawa/dev/.secrets
+              readOnly: true
             # 履歴(SQLite)は Ceph RBD。NFS の share は、auth.json のコピー元としてだけ読む。
             - name: data
               mountPath: /data/opencode
@@ -114,6 +129,15 @@ spec:
           nfs:
             server: 192.168.1.242
             path: /home/kigawa/dev
+        # エージェント用の資格情報。Secret が未作成でも Pod が起動できるよう optional。
+        - name: agent-credentials
+          secret:
+            secretName: opencode-agent-credentials
+            defaultMode: 0400
+            optional: true
+            items:
+              - key: kubeconfig
+                path: kubeconfig
         - name: scratch
           persistentVolumeClaim:
             claimName: opencode-backend-scratch
