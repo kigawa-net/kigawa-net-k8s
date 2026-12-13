@@ -284,9 +284,6 @@ spec:
               value: /data/opencode
             - name: XDG_STATE_HOME
               value: /nfs/state/pods/infra
-            # 実験: 起動直後の待ち(約60-100秒)の原因調査。終わったら戻す。
-            - name: OPENCODE_LOG_LEVEL
-              value: DEBUG
             - name: OPENCODE_PASSWORD_FILE
               value: /nfs/state/pods/infra/opencode/pod.password
           volumeMounts:
