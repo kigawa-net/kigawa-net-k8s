@@ -35,8 +35,11 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      # Ceph の fsync が遅いため、余裕を持たせる
-      activeDeadlineSeconds: 1800
+      # Ceph の fsync が遅いため、余裕を持たせる。
+      # 2026-12-14 03:00 の実行は、同時刻に pod が再作成されてリーダー不在が
+      # 30 分続き DeadlineExceeded で失敗した。内側のループで粘るので、
+      # 期限は 1.5 時間に広げる（通常は 2〜4 分で終わる）。
+      activeDeadlineSeconds: 5400
       # 終了後の Job を TTL で自動削除し KubeJobFailed を残さない
       ttlSecondsAfterFinished: 86400
       template:
@@ -100,21 +103,32 @@ spec:
                   echo "dump start -> ${final}"
                   # 3 ノードを順に試す。フォロワーは NOT_LEADER で失敗するので、
                   # リーダーに当たるまで続ける（リーダーは 1 台だけ）。
+                  # 選出のやり直しや pod 再作成でリーダー不在が数十分続くことがある
+                  # （2026-12-14 03:00 に発生）ため、1 周で諦めず最大 40 分粘る。
                   ok=0
-                  for n in 0 1 2; do
-                    N="fortis-ha-$n"
-                    echo "trying ${N}..."
-                    if FORTIS_NODES="${N}=${N}.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443" \
-                       FORTIS_NODE_ID="${N}" \
-                       /opt/fortis-backup/bin/backup backup; then
-                      ok=1
-                      break
-                    fi
-                    echo "backup via ${N} failed, trying next" >&2
-                    sleep 10
+                  deadline=$(( $(date +%s) + 2400 ))
+                  while :; do
+                    for n in 0 1 2; do
+                      N="fortis-ha-$n"
+                      echo "trying ${N}..."
+                      if FORTIS_NODES="${N}=${N}.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443" \
+                         FORTIS_NODE_ID="${N}" \
+                         /opt/fortis-backup/bin/backup backup; then
+                        ok=1
+                        break
+                      fi
+                      echo "backup via ${N} failed" >&2
+                      # 途中まで書いたファイルが残ると CLI が上書きを拒否する
+                      rm -f "$final" "${final}.partial"
+                      sleep 10
+                    done
+                    if [ "$ok" -eq 1 ]; then break; fi
+                    if [ "$ok" -ne 1 ] && [ "$(date +%s)" -ge "$deadline" ]; then break; fi
+                    echo "no leader yet, retrying in 30s" >&2
+                    sleep 30
                   done
                   if [ "$ok" -ne 1 ]; then
-                    echo "backup failed on all 3 nodes" >&2
+                    echo "backup failed on all 3 nodes (gave up after ~40m)" >&2
                     exit 1
                   fi
 
