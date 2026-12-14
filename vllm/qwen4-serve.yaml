@@ -83,7 +83,12 @@ spec:
           resources:
             requests:
               cpu: "2"
-              memory: 4Gi
+              # worker5 の割当可能メモリが約 1.6Gi しか残っておらず、4Gi request では
+              # 恒久的に Pending になる(2026-12-14 時点で 14 時間以上)。
+              # モデル(11GB)は --n-gpu-layers 99 で VRAM に載るため、ホスト RAM の
+              # 実使用は小さい。request を 1Gi まで下げ、limit 12Gi は維持して
+              # スパイク時は Burstable で吸収する(opencode-backend と同じ方針)。
+              memory: 1Gi
               nvidia.com/gpu: "1"
             limits:
               cpu: "4"
