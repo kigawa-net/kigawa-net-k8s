@@ -1,0 +1,174 @@
+# baton 本体を k8s で 2 replicas 動かす（冗長化）。
+#
+# 設定・状態・secrets・dev は main ホスト(192.168.1.242)の NFS export を「同じパス」に
+# マウントして共有する。定期送信・自動更新などの裏方の処理は、共有 state の
+# leader.lock を flock で取った 1 pod だけが行う（baton 側の実装）。
+#
+# 前提:
+#   - infra の hardware/main で ~/.config/baton と ~/.local/state/baton を NFS export する
+#   - k8s の namespace kigawa-net-opencode に harbor-registry(imagePullSecret) がある
+#   - OpenCode 本体は main ホストの 4096 に居る（URL を OPENCODE_URL で差し替える）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      # 1 つは常に Ready を保つ（Ingress が 2 pod に振るため）。
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: baton
+  template:
+    metadata:
+      labels:
+        app: baton
+    spec:
+      serviceAccountName: baton
+      securityContext:
+        # NFS 上の ~/.config/baton 等は uid 1000(kigawa) 所有。書き込めるように合わせる。
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      imagePullSecrets:
+        - name: harbor-registry
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: baton
+      containers:
+        - name: baton
+          # CI(.github/workflows/image.yml)が main-<sha> に更新する。初回は latest。
+          image: harbor.kigawa.net/private/baton:latest
+          imagePullPolicy: Always
+          args:
+            # 共有設定の host(192.168.1.242)は pod が bind できないので上書きする。
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8788"
+          ports:
+            - name: http
+              containerPort: 8788
+          env:
+            - name: HOME
+              value: /home/kigawa
+            - name: XDG_CONFIG_HOME
+              value: /home/kigawa/.config
+            - name: XDG_STATE_HOME
+              value: /home/kigawa/.local/state
+            # アップロードを共有 state に置く（アップロードした pod と送信した pod が
+            # 違っても添付できるようにする）。
+            - name: XDG_CACHE_HOME
+              value: /home/kigawa/.local/state/baton/cache
+            # service.json の url は 127.0.0.1 なので、main の LAN アドレスに差し替える
+            # （パスワードは共有 service.json からリクエストごとに読む）。
+            - name: OPENCODE_URL
+              value: http://192.168.1.242:4096
+            # 自動更新はイメージ更新で行う。共有チェックアウトを書き換えない。
+            - name: BATON_AUTO_UPDATE
+              value: "0"
+            # in-cluster の kubeconfig（下の ConfigMap）。context 名は prod。
+            - name: KUBECONFIG
+              value: /etc/baton/kubeconfig
+            - name: BATON_KUBECTL_CONTEXT
+              value: prod
+            - name: BATON_NODE_HOST
+              value: 192.168.1.242
+            # gh の認証は ~/.config/opencode/gh（NFS で共有）を使う。
+            - name: GH_CONFIG_DIR
+              value: /home/kigawa/.config/opencode/gh
+          volumeMounts:
+            - name: kubeconfig
+              mountPath: /etc/baton
+              readOnly: true
+            - name: config-baton
+              mountPath: /home/kigawa/.config/baton
+            - name: state-baton
+              mountPath: /home/kigawa/.local/state/baton
+            - name: state-opencode
+              mountPath: /home/kigawa/.local/state/opencode
+            - name: config-opencode
+              mountPath: /home/kigawa/.config/opencode
+            - name: dev
+              mountPath: /home/kigawa/dev
+          readinessProbe:
+            # /health は OpenCode に届かなくても 200 を返す（UI と OIDC は動く）。
+            httpGet:
+              path: /health
+              port: http
+            timeoutSeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+      volumes:
+        - name: kubeconfig
+          configMap:
+            name: baton-kubeconfig
+        - name: config-baton
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.config/baton
+        - name: state-baton
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.local/state/baton
+        - name: state-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.local/state/opencode
+        - name: config-opencode
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/.config/opencode
+        - name: dev
+          nfs:
+            server: 192.168.1.242
+            path: /home/kigawa/dev
+---
+# pod 内の kubectl 用。ServiceAccount のトークンを tokenFile で読む。
+# baton は `kubectl --context prod ...` を呼ぶので、context 名を prod にしておく。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: baton-kubeconfig
+  namespace: kigawa-net-opencode
+data:
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: prod
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    users:
+      - name: baton
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+      - name: prod
+        context:
+          cluster: prod
+          user: baton
+    current-context: prod
