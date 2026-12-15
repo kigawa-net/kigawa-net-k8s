@@ -7,6 +7,13 @@ metadata:
     haproxy.org/timeout-connect: "10s"
     # URL の取得とプロンプト送信を含むので長めにする
     haproxy.org/timeout-server: "300s"
+    haproxy.org/timeout-client: "300s"
+    # ターミナルの WebSocket を切らない
+    haproxy.org/timeout-tunnel: "3600s"
+    # ブラウザを同じ pod に寄せる（ターミナルの WebSocket と、pod ごとのメモリ上の
+    # 学習の一貫性のため。API クライアントは Cookie が無いのでラウンドロビン）。
+    haproxy.org/session-cookie-name: "BATONPOD"
+    haproxy.org/session-cookie-strategy: "insert"
 spec:
   ingressClassName: haproxy
   rules:
@@ -17,6 +24,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: baton-proxy
+                name: baton
                 port:
                   number: 80
