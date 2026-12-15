@@ -10,7 +10,8 @@ UI と OIDC ログインが落ちないようにする。
 ```
 
 - **設定・状態は MariaDB**（`baton-db`、`baton_state` テーブル）。backends / schedules /
-  shortcuts / models / projects-order / history / usage / routing は DB が正。
+  shortcuts / models / projects-order / history / usage / routing、停止中 pod の索引
+  （session-cache / session-backends）は DB が正。
   初回起動時、`~/.config/baton` にある既存の JSON を1回だけ取り込む
 - 定期送信・自動更新・credential 同期・warm は MariaDB の名前付きロック
   （`GET_LOCK('baton-leader')`）を取った 1 pod だけが行う。定期送信は送信前に
