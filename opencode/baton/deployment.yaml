@@ -61,6 +61,10 @@ spec:
           env:
             - name: HOME
               value: /home/kigawa
+            # 定期送信の cron はローカル時刻で照合する。pod の既定は UTC なので、
+            # main ホストと同じ Asia/Tokyo にする（イメージに tzdata を入れている）。
+            - name: TZ
+              value: Asia/Tokyo
             - name: XDG_CONFIG_HOME
               value: /home/kigawa/.config
             - name: XDG_STATE_HOME
