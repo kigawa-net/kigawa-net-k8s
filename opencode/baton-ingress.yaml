@@ -17,6 +17,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: baton-oauth2-proxy
+                name: baton-proxy
                 port:
                   number: 80
