@@ -1,0 +1,75 @@
+# baton の設定・状態を置く MariaDB（mariadb-operator）。
+#
+# 認証情報は手動作成の Secret を使う（ArgoCD の管理外。一度だけ作る）:
+#   kubectl --context prod -n kigawa-net-opencode create secret generic baton-db-auth \
+#     --from-literal=root-password="$(openssl rand -hex 24)" \
+#     --from-literal=password="$(openssl rand -hex 24)"
+# 既存の DB を作り直すとき以外は、Secret を作り直さない（root パスワードが変わる）。
+# BWS に移すときは BitwardenSecret に置き換える。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: baton-db
+  namespace: kigawa-net-opencode
+spec:
+  rootPasswordSecretKeyRef:
+    name: baton-db-auth
+    key: root-password
+  image: mariadb:11
+  port: 3306
+  updateStrategy:
+    autoUpdateDataPlane: true
+  startupProbe:
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    failureThreshold: 60
+  storage:
+    size: 1Gi
+    storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+spec:
+  mariaDbRef:
+    name: baton-db
+  name: baton
+  characterSet: utf8mb4
+  collate: utf8mb4_unicode_ci
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+spec:
+  mariaDbRef:
+    name: baton-db
+  passwordSecretKeyRef:
+    name: baton-db-auth
+    key: password
+  maxUserConnections: 20
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+spec:
+  mariaDbRef:
+    name: baton-db
+  privileges:
+    - "ALL PRIVILEGES"
+  database: baton
+  table: "*"
+  username: baton
+  grantOption: false

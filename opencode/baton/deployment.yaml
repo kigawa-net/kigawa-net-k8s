@@ -1,11 +1,14 @@
 # baton 本体を k8s で 2 replicas 動かす（冗長化）。
 #
-# 設定・状態・secrets・dev は main ホスト(192.168.1.242)の NFS export を「同じパス」に
-# マウントして共有する。定期送信・自動更新などの裏方の処理は、共有 state の
-# leader.lock を flock で取った 1 pod だけが行う（baton 側の実装）。
+# 設定・状態は MariaDB（opencode/baton/mariadb.yaml）に置く。定期送信・自動更新などの
+# 裏方の処理は、MariaDB の名前付きロックを取った 1 pod だけが行う（baton 側の実装）。
+# OpenCode の service.json・pod のパスワード・secrets・gh 認証・dev は、従来どおり
+# main ホスト(192.168.1.242)の NFS export を同じパスにマウントして共有する。
 #
 # 前提:
-#   - infra の hardware/main で ~/.config/baton と ~/.local/state/baton を NFS export する
+#   - infra の hardware/main で ~/.config/baton を NFS export する
+#     （baton.json と、初回起動時に DB へ取り込む既存ファイルのため）
+#   - opencode/baton/mariadb.yaml の Secret(baton-db-auth) を先に作る
 #   - k8s の namespace kigawa-net-opencode に harbor-registry(imagePullSecret) がある
 #   - OpenCode 本体は main ホストの 4096 に居る（URL を OPENCODE_URL で差し替える）
 apiVersion: apps/v1
@@ -79,14 +82,29 @@ spec:
               value: /home/kigawa/.config
             - name: XDG_STATE_HOME
               value: /home/kigawa/.local/state
-            # アップロードを共有 state に置く（アップロードした pod と送信した pod が
-            # 違っても添付できるようにする）。
+            # アップロードを共有 NFS（opencode の state export 内）に置く。
+            # アップロードした pod と送信した pod が違っても添付できるようにする。
             - name: XDG_CACHE_HOME
-              value: /home/kigawa/.local/state/baton/cache
+              value: /home/kigawa/.local/state/opencode/baton-cache
             # service.json の url は 127.0.0.1 なので、main の LAN アドレスに差し替える
             # （パスワードは共有 service.json からリクエストごとに読む）。
             - name: OPENCODE_URL
               value: http://192.168.1.242:4096
+            # 設定・状態は MariaDB に置く（ファイルを pod 間で共有しない）。
+            # 認証情報は手動作成の Secret（mariadb.yaml のコメント参照）。
+            - name: BATON_DB_HOST
+              value: baton-db
+            - name: BATON_DB_PORT
+              value: "3306"
+            - name: BATON_DB_NAME
+              value: baton
+            - name: BATON_DB_USER
+              value: baton
+            - name: BATON_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: baton-db-auth
+                  key: password
             # 自動更新はイメージ更新で行う。共有チェックアウトを書き換えない。
             - name: BATON_AUTO_UPDATE
               value: "0"
@@ -106,8 +124,6 @@ spec:
               readOnly: true
             - name: config-baton
               mountPath: /home/kigawa/.config/baton
-            - name: state-baton
-              mountPath: /home/kigawa/.local/state/baton
             - name: state-opencode
               mountPath: /home/kigawa/.local/state/opencode
             - name: config-opencode
@@ -143,10 +159,6 @@ spec:
           nfs:
             server: 192.168.1.242
             path: /home/kigawa/.config/baton
-        - name: state-baton
-          nfs:
-            server: 192.168.1.242
-            path: /home/kigawa/.local/state/baton
         - name: state-opencode
           nfs:
             server: 192.168.1.242
