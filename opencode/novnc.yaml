@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: opencode-novnc
+  namespace: kigawa-net-opencode
+spec:
+  # opencode-backend pod 内の noVNC (xvfb + x11vnc + websockify) を公開する。
+  # VNC は x11vnc の rfbauth (パスワード) で保護済み。Pod 側で 6080 を listen している。
+  type: ClusterIP
+  selector:
+    app: opencode-backend
+  ports:
+    - name: novnc
+      port: 6080
+      targetPort: 6080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: novnc-ingress
+  namespace: kigawa-net-opencode
+  annotations:
+    # WebSocket (RFB over websockify) の長時間接続のため
+    haproxy.org/timeout-server: "3600s"
+    haproxy.org/timeout-tunnel: "3600s"
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: novnc.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opencode-novnc
+                port:
+                  number: 6080
