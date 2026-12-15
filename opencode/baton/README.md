@@ -76,9 +76,13 @@ MariaDB のロックを取った側が引き継ぐ。
 ## 戻し方
 
 ```bash
-# DB の内容をファイルへ戻す（必要なら psql ではなく baton の DB モードで読み出して保存）
-# Ingress を baton-proxy(socat → main:8788) に戻す（baton-proxy-*.yaml は残してある）
-# その後、main ホストで
+# 1. DB の内容を ~/.config/baton に書き出す（pod の NFS マウント経由）
+kubectl --context prod -n kigawa-net-opencode exec deploy/baton -- \
+  baton --export-db /home/kigawa/.config/baton
+
+# 2. Ingress を baton-proxy(socat → main:8788) に戻す（baton-proxy-*.yaml は残してある）
+
+# 3. main ホストで
 systemctl --user enable --now baton baton-health.timer
 ```
 
