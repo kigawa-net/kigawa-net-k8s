@@ -61,6 +61,8 @@ systemctl --user enable --now baton baton-health.timer
 
 ## 注意
 
+- **node `main` には置かない**（`nodeAffinity` で除外済み）。main は NFS サーバ自身で、
+  main 上の pod が自分の NFS export をマウントすると空になる/固まる（2026-12-15）
 - `/exec` と `/terminal` の実行環境が main ホストから pod に変わる。apt などの
   ホスト操作はできない。pod の寿命で消えるものは Dockerfile に入れる
 - 利用上限の学習（どのモデルが 429 か）と自動再送の見張りは pod ごとのメモリにある。

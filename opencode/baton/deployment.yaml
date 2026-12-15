@@ -37,6 +37,16 @@ spec:
         fsGroup: 1000
       imagePullSecrets:
         - name: harbor-registry
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  # main は NFS サーバ自身。main 上の pod が自分の NFS export を
+                  # マウントすると空になる/固まる（2026-12-15 の障害）。
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["main"]
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
