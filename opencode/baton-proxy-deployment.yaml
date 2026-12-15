@@ -1,0 +1,36 @@
+# Baton (main ホストの 192.168.1.242:8788) への透過プロキシ。
+# ログインは Baton 自身の OIDC (/auth/login → Keycloak) が行うため、
+# ここでは認証せず TCP をそのまま中継する。旧 baton-oauth2-proxy の置き換え。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: baton-proxy
+  namespace: kigawa-net-opencode
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: baton-proxy
+  template:
+    metadata:
+      labels:
+        app: baton-proxy
+    spec:
+      containers:
+        - name: socat
+          image: docker.io/alpine/socat:1.8.0.1
+          args:
+            - TCP-LISTEN:8080,fork,reuseaddr
+            - TCP:192.168.1.242:8788
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
