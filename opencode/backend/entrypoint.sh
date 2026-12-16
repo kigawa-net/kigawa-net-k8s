@@ -8,6 +8,19 @@
 # OPENCODE_PASSWORD_FILE が無いときは、従来どおり --service で起動する。
 set -e
 PORT="${OPENCODE_PORT:-8080}"
+
+# kubectl / gh / ssh / step を復元する。pod の rootfs は ephemeral で、
+# ~/.local/bin と ~/.config/gh（gh のログイン）・~/.ssh（鍵）は消える。
+# 状態は config(PVC/NFS)と /nfs/state にあるので、起動時にそこから拾う。
+# restore は best effort: 失敗しても opencode は起動させる。
+# config 側（NFS/PVC、修正がすぐ効く）を優先し、無ければイメージ内(/opt/oc/bin)。
+for _rt in "$HOME/.config/opencode/bin/restore-tools.sh" /opt/oc/bin/restore-tools.sh; do
+  [ -f "$_rt" ] || continue
+  if ! _out=$(timeout 60 bash "$_rt" 2>&1); then
+    echo "restore-tools.sh: failed: $_out" >&2
+  fi
+  break
+done
 if [ -n "${OPENCODE_PASSWORD_FILE:-}" ]; then
   if [ ! -s "$OPENCODE_PASSWORD_FILE" ]; then
     mkdir -p "$(dirname "$OPENCODE_PASSWORD_FILE")"

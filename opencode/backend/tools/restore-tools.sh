@@ -15,11 +15,39 @@ LOCAL="$HOME/.local/bin"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state/opencode}"
 mkdir -p "$LOCAL" "$HOME/.kube" "$HOME/.config/gh" "$HOME/.ssh/key"
 
+# 状態ファイルの候補ディレクトリ。
+# $HOME/.local/state/opencode は NFS を外した pod では pod ローカルで空。
+# 実体は NFS の /nfs/state（古い baton は /nfs/state/pods/baton）にある。
+# 先に見つかった方を使う。
+STATE_DIRS=("$STATE" "$STATE/pods/baton")
+for _d in /nfs/state /nfs/state/pods/baton; do
+  [ -d "$_d" ] && STATE_DIRS+=("$_d")
+done
+
+# pick <相対パス...> : 最初に存在した候補の絶対パスを吐く（無ければ rc=1）
+pick() {
+  local rel c
+  for rel in "$@"; do
+    for c in "${STATE_DIRS[@]}"; do
+      if [ -e "$c/$rel" ]; then printf '%s\n' "$c/$rel"; return 0; fi
+    done
+  done
+  return 1
+}
+
+# バイナリの取り出し元。config(PVC/NFS)を優先し、無ければイメージ内(/opt/oc/bin)。
+# NFS を使わない pod では config の seed が 15MB 超を除外するため、
+# kubectl(62MB)/gh(41MB)/step(43MB) は config に無くイメージ側にしか無い。
 restore() {
+  local f src d
   for f in "$@"; do
-    [ -x "$PERSIST/$f" ] || continue
-    if [ ! -x "$LOCAL/$f" ] || ! cmp -s "$PERSIST/$f" "$LOCAL/$f"; then
-      cp "$PERSIST/$f" "$LOCAL/$f"; chmod +x "$LOCAL/$f"; echo "restored $f"
+    src=""
+    for d in "$PERSIST" /opt/oc/bin; do
+      if [ -x "$d/$f" ]; then src="$d/$f"; break; fi
+    done
+    [ -n "$src" ] || continue
+    if [ ! -x "$LOCAL/$f" ] || ! cmp -s "$src" "$LOCAL/$f"; then
+      cp "$src" "$LOCAL/$f"; chmod +x "$LOCAL/$f"; echo "restored $f"
     fi
   done
 }
@@ -31,9 +59,10 @@ fi
 export PATH="$LOCAL:$PATH"
 
 # kubeconfig（外部の kubeconfig があればそれを優先）
-if [ ! -s "$HOME/.kube/config" ] && [ -s "$STATE/kube/config" ]; then
-  cp "$STATE/kube/config" "$HOME/.kube/config"; chmod 600 "$HOME/.kube/config"
-  echo "kubeconfig <- $STATE/kube/config"
+_kc=$(pick kube/config kubeconfig || true)
+if [ ! -s "$HOME/.kube/config" ] && [ -n "$_kc" ]; then
+  cp "$_kc" "$HOME/.kube/config"; chmod 600 "$HOME/.kube/config"
+  echo "kubeconfig <- $_kc"
 fi
 
 # SA（in-cluster）: トークンはローテートするので context を作り直す。
@@ -54,12 +83,14 @@ if [ -s "$SA/token" ] && [ -s "$SA/ca.crt" ]; then
 fi
 
 # gh（hosts.yml 優先、無ければ token から生成）
+_ghsrc=$(pick gh/hosts.yml || true)
+_ghtok=$(pick gh/token || true)
 if [ ! -s "$HOME/.config/gh/hosts.yml" ]; then
-  if [ -s "$STATE/gh/hosts.yml" ]; then
-    cp "$STATE/gh/hosts.yml" "$HOME/.config/gh/hosts.yml"; chmod 600 "$HOME/.config/gh/hosts.yml"
-    echo "gh hosts.yml <- $STATE/gh/hosts.yml"
-  elif [ -s "$STATE/gh/token" ]; then
-    tok=$(tr -d '\r\n' < "$STATE/gh/token")
+  if [ -n "$_ghsrc" ]; then
+    cp "$_ghsrc" "$HOME/.config/gh/hosts.yml"; chmod 600 "$HOME/.config/gh/hosts.yml"
+    echo "gh hosts.yml <- $_ghsrc"
+  elif [ -n "$_ghtok" ]; then
+    tok=$(tr -d '\r\n' < "$_ghtok")
     cat > "$HOME/.config/gh/hosts.yml" <<EOF
 github.com:
     oauth_token: $tok
@@ -72,25 +103,28 @@ EOF
 fi
 
 # step（Forgejo の OIDC SSH 証明書用の CA 設定）
-if [ -d "$STATE/step" ] && [ ! -d "$HOME/.step/certs" ]; then
-  mkdir -p "$HOME/.step" && cp -r "$STATE/step/." "$HOME/.step/" && chmod -R go-rwx "$HOME/.step"
-  echo "step config <- $STATE/step"
+_step=$(pick step || true)
+if [ -n "$_step" ] && [ -d "$_step" ] && [ ! -d "$HOME/.step/certs" ]; then
+  mkdir -p "$HOME/.step" && cp -r "$_step/." "$HOME/.step/" && chmod -R go-rwx "$HOME/.step"
+  echo "step config <- $_step"
 fi
 
 # Forgejo の git 認証（Keycloak OIDC -> step-ca の SSH ユーザー証明書）
 # infra の docs/forgejo-oidc-ssh.md 方式。offline refresh token で証明書を自動更新する。
-if [ -d "$STATE/forgejo/step" ]; then
+_fstep=$(pick forgejo/step || true)
+if [ -n "$_fstep" ] && [ -d "$_fstep" ]; then
   mkdir -p "$HOME/.step"
   for f in forgejo-offline-token forgejo-oidc-client-secret; do
-    if [ ! -s "$HOME/.step/$f" ] && [ -s "$STATE/forgejo/step/$f" ]; then
-      cp "$STATE/forgejo/step/$f" "$HOME/.step/$f"; chmod 600 "$HOME/.step/$f"
-      echo "forgejo $f <- $STATE/forgejo/step/$f"
+    if [ ! -s "$HOME/.step/$f" ] && [ -s "$_fstep/$f" ]; then
+      cp "$_fstep/$f" "$HOME/.step/$f"; chmod 600 "$HOME/.step/$f"
+      echo "forgejo $f <- $_fstep/$f"
     fi
   done
 fi
-if [ -d "$STATE/forgejo/ssh" ]; then
+_fssh=$(pick forgejo/ssh || true)
+if [ -n "$_fssh" ] && [ -d "$_fssh" ]; then
   for k in forgejo_step forgejo_step.pub forgejo_step-cert.pub; do
-    if [ -s "$STATE/forgejo/ssh/$k" ]; then cp "$STATE/forgejo/ssh/$k" "$HOME/.ssh/$k"; fi
+    if [ -s "$_fssh/$k" ]; then cp "$_fssh/$k" "$HOME/.ssh/$k"; fi
   done
   chmod 600 "$HOME/.ssh/forgejo_step" 2>/dev/null || true
   if ! grep -qs 'git-ssh.kigawa.net' "$HOME/.ssh/config" 2>/dev/null; then
@@ -106,8 +140,8 @@ EOF
     chmod 600 "$HOME/.ssh/config"
     echo "ssh config <- forgejo"
   fi
-  if [ -s "$STATE/forgejo/ssh/known_hosts" ] && [ ! -s "$HOME/.ssh/known_hosts" ]; then
-    cp "$STATE/forgejo/ssh/known_hosts" "$HOME/.ssh/known_hosts"; chmod 600 "$HOME/.ssh/known_hosts"
+  if [ -s "$_fssh/known_hosts" ] && [ ! -s "$HOME/.ssh/known_hosts" ]; then
+    cp "$_fssh/known_hosts" "$HOME/.ssh/known_hosts"; chmod 600 "$HOME/.ssh/known_hosts"
   fi
   # ssh は passwd のホーム（例: /home/node）で ~/.ssh を探すため、$HOME に繋ぐ。
   pw_home=$(getent passwd "$(id -u)" | cut -d: -f6)
@@ -123,10 +157,11 @@ fi
 
 # ssh 鍵
 for k in id_ed25519 id_rsa; do
-  if [ ! -s "$HOME/.ssh/key/$k" ] && [ -s "$STATE/ssh/$k" ]; then
-    cp "$STATE/ssh/$k" "$HOME/.ssh/key/$k"; chmod 600 "$HOME/.ssh/key/$k"
-    [ -s "$STATE/ssh/$k.pub" ] && cp "$STATE/ssh/$k.pub" "$HOME/.ssh/key/$k.pub"
-    echo "ssh key <- $STATE/ssh/$k"
+  _sk=$(pick "ssh/$k" || true)
+  if [ ! -s "$HOME/.ssh/key/$k" ] && [ -n "$_sk" ]; then
+    cp "$_sk" "$HOME/.ssh/key/$k"; chmod 600 "$HOME/.ssh/key/$k"
+    [ -s "$_sk.pub" ] && cp "$_sk.pub" "$HOME/.ssh/key/$k.pub"
+    echo "ssh key <- $_sk"
   fi
 done
 if [ -d "$HOME/.ssh/key" ] && ls "$HOME/.ssh/key"/id_* >/dev/null 2>&1; then
@@ -149,7 +184,7 @@ if [ "${1:-}" = "status" ]; then
   if [ -s "$HOME/.kube/config" ] || [ -n "${KUBECONFIG:-}" ]; then
     echo "kubeconfig: present (context: $(kubectl config current-context 2>/dev/null), KUBECONFIG=${KUBECONFIG:-unset})"
   else
-    echo "kubeconfig: MISSING（マウント or $STATE/kube/config 待ち）"
+    echo "kubeconfig: MISSING（マウント or kube/config 待ち）"
   fi
   if [ -n "${GH_TOKEN:-}" ] || [ -s "$HOME/.config/gh/hosts.yml" ]; then echo "gh auth: 設定あり"; else echo "gh auth: MISSING"; fi
   ls "$HOME/.ssh/key"/id_* >/dev/null 2>&1 && echo "ssh key: present" || echo "ssh key: MISSING（任意）"
