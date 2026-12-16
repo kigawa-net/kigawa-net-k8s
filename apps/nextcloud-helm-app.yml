@@ -149,7 +149,7 @@ spec:
             cpu: 250m
           limits:
             memory: 3Gi
-            cpu: 2000m
+            cpu: 4000m
 
         # 2026-12-01: /status.php の応答が 6〜56 秒と大きく変動し、
         # 既定の timeoutSeconds 10 では liveness が常時失敗して
