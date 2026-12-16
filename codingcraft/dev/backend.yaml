@@ -45,7 +45,8 @@ spec:
           # 4.59.1 は未修正）。tcpSocket は HTTP を介さないので発火しない。
           # wrangler を >= 修正版に上げたら httpGet に戻せる。
           readinessProbe:
-            tcpSocket: 8787
+            tcpSocket:
+              port: 8787
             initialDelaySeconds: 5
             periodSeconds: 5
           volumeMounts:
