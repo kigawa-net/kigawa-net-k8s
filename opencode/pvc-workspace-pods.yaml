@@ -1,0 +1,42 @@
+# base pod(default / baton / infra)の作業場(~/dev)用の Ceph RBD。
+# pod は NFS をマウントしない(v0.10.331 以降の baton と同じ構成)。中身は空で始め、
+# 移行時に NFS の dev から pod が使っていたプロジェクト dir だけコピーした。
+# clone は手動。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencode-backend-workspace
+  namespace: kigawa-net-opencode
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencode-backend-baton-workspace
+  namespace: kigawa-net-opencode
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencode-backend-infra-workspace
+  namespace: kigawa-net-opencode
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 50Gi
