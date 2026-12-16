@@ -108,7 +108,8 @@ spec:
 ---
 # プロジェクト別 pod: baton。baton(~/dev/kigawa-net/baton)のセッション専用の OpenCode。
 # 履歴(SQLite)は、専用の Ceph RBD(opencode-backend-baton-data)に置く(XDG_DATA_HOME=/data/opencode)。
-# XDG_STATE_HOME は、NFS 上の pods/baton のまま。auth.json は起動時に default からコピーする。
+# 2026-12-16 から NFS を使わない: config/state は data PVC へ seed(baton と同じ構成)、
+# dev は workspace RBD(opencode-backend-baton-workspace)。auth.json は data PVC のものを使う。
 # 接続先は baton の ~/.config/baton/backends.json(README 参照)。イメージタグは CI が default と同時に更新する。
 apiVersion: apps/v1
 kind: Deployment
@@ -137,15 +138,16 @@ spec:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-421c197c854f20a11bcd9e263bf3a3f9a2ca58ac
           imagePullPolicy: IfNotPresent
-          # XDG_DATA_HOME を Ceph RBD(/data/opencode)に、XDG_STATE_HOME を NFS 上の pods/baton に向ける(履歴を default と分ける)。
-          # 認証情報は default の auth.json を、無いときだけコピーする。
+          # NFS は使わない。config/state は data PVC(seed 済み、起動コマンドは symlink を張るだけ)。
           command:
             - sh
             - -c
             - |
               set -e
-              mkdir -p /data/opencode/opencode /nfs/state/pods/baton/opencode
-              [ -f /data/opencode/opencode/auth.json ] || cp /nfs/share/auth.json /data/opencode/opencode/auth.json
+              mkdir -p /home/kigawa/.config /home/kigawa/.local/state /data/opencode/config /data/opencode/opencode /data/opencode/state/pods/baton/opencode
+              grep -q ' /home/kigawa/.config/opencode ' /proc/mounts || { [ -L /home/kigawa/.config/opencode ] && [ "$(readlink /home/kigawa/.config/opencode)" = /data/opencode/config ] || { rm -rf /home/kigawa/.config/opencode; ln -s /data/opencode/config /home/kigawa/.config/opencode; }; }
+              grep -q ' /home/kigawa/.local/state/opencode ' /proc/mounts || { [ -L /home/kigawa/.local/state/opencode ] && [ "$(readlink /home/kigawa/.local/state/opencode)" = /data/opencode/state ] || { rm -rf /home/kigawa/.local/state/opencode; ln -s /data/opencode/state /home/kigawa/.local/state/opencode; }; }
+              if [ ! -e /data/opencode/config/bin ] && [ -e /opt/oc/bin/shellwrap ]; then ln -s /opt/oc/bin /data/opencode/config/bin; fi
               exec /usr/local/bin/entrypoint.sh
           ports:
             - name: http
@@ -158,21 +160,14 @@ spec:
             - name: XDG_DATA_HOME
               value: /data/opencode
             - name: XDG_STATE_HOME
-              value: /nfs/state/pods/baton
+              value: /data/opencode/state/pods/baton
             - name: OPENCODE_PASSWORD_FILE
-              value: /nfs/state/pods/baton/opencode/pod.password
+              value: /data/opencode/state/pods/baton/opencode/pod.password
           volumeMounts:
-            # 履歴(SQLite)は Ceph RBD。NFS の share は、auth.json のコピー元としてだけ読む。
+            # 履歴・設定・state・auth は Ceph RBD。dev は pod ごとの workspace RBD。
             - name: data
               mountPath: /data/opencode
-            - name: share-opencode
-              mountPath: /nfs/share
-              readOnly: true
-            - name: state-opencode
-              mountPath: /nfs/state
-            - name: config-opencode
-              mountPath: /home/kigawa/.config/opencode
-            - name: dev
+            - name: workspace
               mountPath: /home/kigawa/dev
             - name: scratch
               mountPath: /scratch
@@ -197,22 +192,9 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: opencode-backend-baton-data
-        - name: share-opencode
-          nfs:
-            server: 192.168.1.242
-            path: /home/kigawa/.local/share/opencode
-        - name: state-opencode
-          nfs:
-            server: 192.168.1.242
-            path: /home/kigawa/.local/state/opencode
-        - name: config-opencode
-          nfs:
-            server: 192.168.1.242
-            path: /home/kigawa/.config/opencode
-        - name: dev
-          nfs:
-            server: 192.168.1.242
-            path: /home/kigawa/dev
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: opencode-backend-baton-workspace
         - name: scratch
           emptyDir: {}
 ---
