@@ -100,3 +100,24 @@ default pod(`opencode-backend`)の履歴(`opencode.db`)は、専用の Ceph RBD(
 - イメージタグは、CI が `deployment.yaml` の全 Deployment を同時に更新する(`yamlPath` が `select(.kind == "Deployment")`)。
 - 接続: baton の `~/.config/baton/backends.json` に、`url: http://192.168.1.105:30081`、`password_file: /home/kigawa/.local/state/opencode/pods/<name>/opencode/service.json`、`directories` を書く(baton の README 参照)。
 - 追加するときは、Deployment と Service をコピーして、名前・`pods/<name>`・NodePort を変える。
+
+## イメージへ焼き込むツール（pod の NFS 廃止に伴う）
+
+baton（v0.10.324 以降）が作る pod は NFS をマウントしない（config/state/share は
+baton が data PVC へ seed、`~/dev` は pod ごとの空の RBD）。以前は NFS の
+`~/.config/opencode/bin`（kubectl / gh / step / ssh / shellwrap）と
+`~/.config/opencode/opt`（root 無し apt 展開先）から取っていたツールを、この
+イメージに焼き込む。
+
+- apt: `openssh-client jq yq ripgrep fd-find fzf less zip系 dig ip ping rsync
+  traceroute tree lsof htop tmux procps shellcheck make wget` など
+  （`install-common-tools.sh` の PKGS と同じ範囲。`fd` は `/usr/local/bin/fd` へ symlink）
+- ダウンロード: `kubectl`（ARG `KUBECTL_VERSION`、クラスタ server に合わせる）、
+  `step`（ARG `STEP_VERSION`、Forgejo の SSH 証明書更新）、`gh`（apt）
+- `opencode/backend/tools/` のスクリプトを `/opt/oc/bin/` へ置く
+  （`shellwrap` は `opencode.json` の `"shell"` が指すパスに必要）。
+  baton は seed で小さいスクリプト（15MB 未満）を `~/.config/opencode/bin` に
+  入れるが、seed に失敗したときは起動コマンドが `/opt/oc/bin` を symlink する
+
+注意: **このイメージのビルド完了を待ってから baton v0.10.324 以降で pod を作る**
+こと（古いイメージの pod は `shellwrap` が無く shell ツールが動かない）。

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# opencode の shell ツール / ターミナル用ラッパー。
+# pod の PATH には入らないツール（apt 由来の prefix と永続 bin）を渡してから bash を exec する。
+# opencode.json の "shell" から呼ばれる。引数（-c <cmd> / 対話）はそのまま bash へ渡す。
+#
+# 布置:
+#   /home/kigawa/.config/opt            … root 無しの apt 展開先（NFS のため pod 再作成をまたぐ）
+#   /home/kigawa/.config/opencode/bin   … 永続バイナリ（kubectl / gh / ssh / step など）
+#   /home/kigawa/.local/bin             … restore-tools.sh の複製先（ephemeral）
+PERSIST="/home/kigawa/.config/opencode"
+PREFIX="$PERSIST/opt"
+
+export PATH="$PREFIX/bin:$PREFIX/usr/bin:$PERSIST/bin:$HOME/.local/bin:$PATH"
+export LD_LIBRARY_PATH="$PREFIX/usr/lib/x86_64-linux-gnu:$PREFIX/lib/x86_64-linux-gnu:$PREFIX/usr/lib:$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+exec /bin/bash "$@"
