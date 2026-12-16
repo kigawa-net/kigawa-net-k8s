@@ -38,7 +38,7 @@ spec:
                             - k8s-worker3
             containers:
               - name: runner
-                image: ghcr.io/actions/actions-runner:2.334.0
+                image: ghcr.io/actions/actions-runner:2.339.0
                 command: ["/home/runner/run.sh"]
                 resources:
                   requests:

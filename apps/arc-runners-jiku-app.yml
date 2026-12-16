@@ -38,7 +38,7 @@ spec:
                             - k8s-worker3
             containers:
               - name: runner
-                image: ghcr.io/actions/actions-runner:2.336.0
+                image: ghcr.io/actions/actions-runner:2.339.0
                 imagePullPolicy: IfNotPresent
                 command: ["/home/runner/run.sh"]
                 # 他のrunner-set(kigawa01/onemc/infra)はlimits.memory: 8Giだが、jikuの
