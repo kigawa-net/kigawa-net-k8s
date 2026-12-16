@@ -6,9 +6,11 @@ metadata:
 spec:
   project: default
 
+  # charts.pingcap.org が NXDOMAIN で解決できないため、pingcap/tidb-operator の
+  # git リポジトリ内の chart を使う(tidb-crds と同じ方式)。
   source:
-    repoURL: https://charts.pingcap.org/
-    chart: tidb-operator
+    repoURL: https://github.com/pingcap/tidb-operator.git
+    path: charts/tidb-operator
     targetRevision: v1.6.4
     helm:
       skipCrds: false
