@@ -60,7 +60,7 @@ spec:
               cpu: "10m"
             limits:
               memory: "128Mi"
-              cpu: "200m"
+              cpu: "500m"
           readinessProbe:
             httpGet:
               path: /
@@ -107,7 +107,7 @@ spec:
               cpu: "10m"
             limits:
               memory: "128Mi"
-              cpu: "200m"
+              cpu: "500m"
           readinessProbe:
             httpGet:
               path: /
@@ -154,7 +154,7 @@ spec:
               cpu: "10m"
             limits:
               memory: "128Mi"
-              cpu: "200m"
+              cpu: "500m"
           readinessProbe:
             httpGet:
               path: /
