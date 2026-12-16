@@ -59,7 +59,10 @@ fi
 export PATH="$LOCAL:$PATH"
 
 # kubeconfig（外部の kubeconfig があればそれを優先）
-_kc=$(pick kube/config kubeconfig || true)
+# `kubeconfig` は候補にしない: /nfs/state/kubeconfig は
+# 別の pod の SA に bound されたトークン入りで、この pod では401になる
+# (2026-12-16 実測)。外部クラスタ用のものは kube/config に置く。
+_kc=$(pick kube/config || true)
 if [ ! -s "$HOME/.kube/config" ] && [ -n "$_kc" ]; then
   cp "$_kc" "$HOME/.kube/config"; chmod 600 "$HOME/.kube/config"
   echo "kubeconfig <- $_kc"
@@ -76,8 +79,12 @@ if [ -s "$SA/token" ] && [ -s "$SA/ca.crt" ]; then
   kubectl config set-credentials sa-user --token="$(cat "$SA/token")" >/dev/null
   kubectl config set-context in-cluster --cluster=in-cluster --user=sa-user \
     --namespace="$(cat "$SA/namespace")" >/dev/null
-  if [ -z "$cur" ] || [ "$cur" = "in-cluster" ]; then
+  # 現在の context が動くならそのまま(外部クラスタ用を保つ)。
+  # 動かなければ in-cluster へ切り替える: 空、in-cluster 自身、
+  # トークン無し、別 pod に bound された `pod` context など。
+  if ! kubectl version --request-timeout=5s >/dev/null 2>&1; then
     kubectl config use-context in-cluster >/dev/null
+    echo "context: $cur -> in-cluster (現在の context は API に届かなかった)"
   fi
   echo "in-cluster context: ready (ns $(cat "$SA/namespace"))"
 fi
