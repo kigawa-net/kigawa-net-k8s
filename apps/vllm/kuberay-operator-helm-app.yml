@@ -28,6 +28,8 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # CRD が大きく、client-side apply の last-applied-configuration
+    # annotation が 256KiB 制限を超えて sync が失敗するため Replace を使う。
     syncOptions:
       - CreateNamespace=true
-      - ServerSideApply=true
+      - Replace=true
