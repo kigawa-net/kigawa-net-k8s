@@ -109,6 +109,29 @@ EOF
   fi
 fi
 
+# git の署名と gh credential helper。~/.gitconfig は rootfs（ephemeral）なので
+# 起動のたびに書き直す。gh の認証は seed された ~/.config/opencode/gh を使う
+# （pod 内の既定 ~/.config/gh は実体が無い）。gh の置き場所は pod により違う
+# （~/.local/bin は復元、NFS を使わない pod はイメージの /usr/bin）。
+_ghbin=""
+for _g in "$LOCAL/gh" /usr/bin/gh /usr/local/bin/gh; do
+  if [ -x "$_g" ]; then _ghbin="$_g"; break; fi
+done
+if [ -n "$_ghbin" ]; then
+  cat > "$HOME/.gitconfig" <<EOF
+[user]
+	name = kigawa
+	email = mail@kigawa.net
+[credential "https://github.com"]
+	helper =
+	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
+EOF
+  echo "gitconfig <- $_ghbin"
+fi
+
 # step（Forgejo の OIDC SSH 証明書用の CA 設定）
 _step=$(pick step || true)
 if [ -n "$_step" ] && [ -d "$_step" ] && [ ! -d "$HOME/.step/certs" ]; then
