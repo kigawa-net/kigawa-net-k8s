@@ -27,7 +27,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-a5a137fa73b4df4ba0830ea32b3ede75a6c74ce6
+          image: harbor.kigawa.net/private/opencode-backend:main-6fe1afbdc0164e11d683fe67a447fe1411a4c2f8
           imagePullPolicy: IfNotPresent
           # XDG_DATA_HOME を、Ceph RBD(/data/opencode)に向ける。認証情報(auth.json)は、NFS の共有分を、無いときだけコピーする。
           command:
@@ -150,7 +150,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-a5a137fa73b4df4ba0830ea32b3ede75a6c74ce6
+          image: harbor.kigawa.net/private/opencode-backend:main-6fe1afbdc0164e11d683fe67a447fe1411a4c2f8
           imagePullPolicy: IfNotPresent
           # XDG_DATA_HOME を Ceph RBD(/data/opencode)に、XDG_STATE_HOME を NFS 上の pods/baton に向ける(履歴を default と分ける)。
           # 認証情報は default の auth.json を、無いときだけコピーする。
@@ -260,7 +260,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-a5a137fa73b4df4ba0830ea32b3ede75a6c74ce6
+          image: harbor.kigawa.net/private/opencode-backend:main-6fe1afbdc0164e11d683fe67a447fe1411a4c2f8
           imagePullPolicy: IfNotPresent
           # XDG_DATA_HOME を Ceph RBD(/data/opencode)に、XDG_STATE_HOME を NFS 上の pods/infra に向ける(履歴を default と分ける)。
           # 認証情報は default の auth.json を、無いときだけコピーする。
