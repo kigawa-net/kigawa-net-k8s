@@ -1,16 +1,40 @@
 #!/usr/bin/env bash
 # opencode の shell ツール / ターミナル用ラッパー。
-# pod の PATH には入らないツール（apt 由来の prefix と永続 bin）を渡してから bash を exec する。
-# opencode.json の "shell" から呼ばれる。引数（-c <cmd> / 対話）はそのまま bash へ渡す。
+# pod の PATH には入らないツール（root 無し apt の prefix、スタンドアロンツール、永続 bin）を
+# 渡してから bash を exec する。opencode.json の "shell" から呼ばれ、引数（-c <cmd> / 対話）は
+# そのまま bash へ渡る。
 #
-# 布置:
-#   /home/kigawa/.config/opt            … root 無しの apt 展開先（NFS のため pod 再作成をまたぐ）
-#   /home/kigawa/.config/opencode/bin   … 永続バイナリ（kubectl / gh / ssh / step など）
-#   /home/kigawa/.local/bin             … restore-tools.sh の複製先（ephemeral）
+# 布置（永続 = ~/.config/opencode = /data/opencode/config）:
+#   opt/           root 無し apt の展開先（bin/install-common-tools.sh が作る。
+#                  gcc は bin/gcc wrapper が --sysroot=$PREFIX を付ける）
+#   opt/opt/lib    実行時に足りない共有 lib のみを寄せた LD_LIBRARY_PATH 用（libc は含めない）
+#   opt/go, opt/cargo, opt/rustup … Go / Rust（rustup）
+#   bin/           永続バイナリ・スクリプト
+#   ~/.local/bin   uv tool（pytest / mypy / ruff）や restore-tools.sh の複製先（ephemeral）
+#
+# image にビルドツールが焼き込まれている場合は opt が無くても正常系（何も起きない）。
+# image にも opt にも無いときだけ、初回の shell 呼び出しで背景復元を起動する。
 PERSIST="/home/kigawa/.config/opencode"
 PREFIX="$PERSIST/opt"
 
-export PATH="$PREFIX/bin:$PREFIX/usr/bin:$PERSIST/bin:$HOME/.local/bin:$PATH"
-export LD_LIBRARY_PATH="$PREFIX/usr/lib/x86_64-linux-gnu:$PREFIX/lib/x86_64-linux-gnu:$PREFIX/usr/lib:$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$PREFIX/bin:$PREFIX/usr/bin:$PREFIX/opt/go/bin:$PREFIX/opt/cargo/bin:$PERSIST/bin:$HOME/.local/bin:$PATH"
+export LD_LIBRARY_PATH="$PREFIX/opt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export JAVA_HOME="${JAVA_HOME:-$PREFIX/usr/lib/jvm/java-17-openjdk-amd64}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$PREFIX/opt/rustup}"
+export CARGO_HOME="${CARGO_HOME:-$PREFIX/opt/cargo}"
+
+# pod 再作成で opt が消え、かつ image にもビルドツールが無いとき:
+# 初回の shell 呼び出しで背景復元を起動する（1 pod あたり 1 回。
+# ロックは noclobber で原子生成。ログは $PERSIST/install.log）
+if [ ! -f "$PREFIX/.toolset" ] && ! command -v gcc >/dev/null 2>&1 \
+   && ! command -v java >/dev/null 2>&1 && ! command -v go >/dev/null 2>&1; then
+  if ( set -o noclobber; : > "$PERSIST/.opt-install.lock" ) 2>/dev/null; then
+    if command -v setsid >/dev/null 2>&1; then
+      setsid bash "$PERSIST/bin/install-common-tools.sh" >> "$PERSIST/install.log" 2>&1 &
+    else
+      ( bash "$PERSIST/bin/install-common-tools.sh" >> "$PERSIST/install.log" 2>&1 ) &
+    fi
+  fi
+fi
 
 exec /bin/bash "$@"
