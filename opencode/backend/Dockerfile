@@ -4,8 +4,12 @@
 #
 # Base is node:22 to match main (node v22.19.0, no bun on main).
 
-ARG OPENCODE_VERSION=2.3.0
-ARG OPENCODE_SHA256=fc0f81522aceeabac47693d88389efa2bc517ce74c2c38fd6967819fcc6e4d3b
+# 2026-12-17: 2.3.0(2026-11-13) から 2.5.1(2026-12-09) へ更新。
+# 固まった run(上流の応答停止で完了も中断も書かれない)が /active に残り続け、
+# baton が「数時間実行中」表示になり pod も止められない事例の対策として、
+# 2.4.x〜2.5.x の修正を取り込む。2.6.x は当日リリースのため見送り( soaked 待ち)。
+ARG OPENCODE_VERSION=2.5.1
+ARG OPENCODE_SHA256=44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def
 # エージェント用ツールのピン留め。kubectl はクラスタの server(v1.30.14) に合わせる。
 ARG KUBECTL_VERSION=v1.30.14
 ARG STEP_VERSION=0.31.0
