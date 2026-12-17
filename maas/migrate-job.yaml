@@ -4,7 +4,10 @@ metadata:
   name: maas-db-migrate
   namespace: kigawa-net-maas
   annotations:
-    argocd.argoproj.io/hook: PreSync
+    # Postgres は通常リソースとして同じ sync のリソース適用フェーズで作られるため、
+    # PreSync だと postgres を待つ init がリソース作成前に走り永久待ちになる。
+    # Sync フックにして、リソース適用後の migrate にする。
+    argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
   ttlSecondsAfterFinished: 300
