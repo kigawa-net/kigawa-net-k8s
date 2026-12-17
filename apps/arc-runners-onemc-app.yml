@@ -42,11 +42,14 @@ spec:
                 imagePullPolicy: IfNotPresent
                 command: ["/home/runner/run.sh"]
                 resources:
+                  # RpgCore の Run Tests は Gradle daemon (2Gi) + Kotlin daemon (2Gi) +
+                  # 並列 test JVM で 8Gi を超え、cgroup OOM で runner が死ぬ
+                  # ("lost communication" で CI が落ちる) ため 16Gi に増強 (2026-12-16)
                   requests:
-                    memory: "512Mi"
-                    cpu: "500m"
+                    memory: "4Gi"
+                    cpu: "2"
                   limits:
-                    memory: "8Gi"
+                    memory: "16Gi"
                     cpu: "4"
 
   destination:
