@@ -54,9 +54,6 @@ spec:
       namespace: gpu-operator
     - name: in-cluster
       server: https://kubernetes.default.svc
-      namespace: sm-operator-system
-    - name: in-cluster
-      server: https://kubernetes.default.svc
       namespace: tidb-system
     - name: in-cluster
       server: https://kubernetes.default.svc

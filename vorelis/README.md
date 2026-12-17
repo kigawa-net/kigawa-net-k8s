@@ -13,7 +13,6 @@ Discord VC の録音・保存・検索を行うセルフホスト型システム
 | `vorelis-db-repl-backup-tpl.yaml` | レプリカ bootstrap/restore 用 PhysicalBackup テンプレート |
 | `vorelis-spool-pvc.yaml` | bot と worker が共有するスプール（RWX, rook-cephfs 20Gi） |
 | `vorelis-config-cm.yaml` | 非秘密の環境変数 |
-| `vorelis-secrets-bws.yaml` | Bitwarden SM から Secret へ同期（DB / アプリ / S3） |
 | `vorelis-api.yaml` + `-svc` | 管理 API（2 レプリカ） |
 | `vorelis-worker.yaml` | ジョブ実行（1 レプリカ、ffmpeg 同梱） |
 | `vorelis-bot.yaml` | 録音 bot 1（Bot アカウント 1） |
@@ -72,8 +71,7 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
    `vorelis-app-metrics-token` / `vorelis-discord-client-id` / `vorelis-discord-client-secret` /
    `vorelis-bot-token` / `vorelis-s3-access-key` / `vorelis-s3-secret-key` を作成し、
    `bwSecretId` を実値に更新済み。**Discord の 3 つは `PENDING`** なので、Discord アプリ作成後に値を差し替える。
-   各 namespace の BitwardenSecret は `bitwarden-sec`（トークン）を参照するため、この namespace にも
-   同じ Secret が必要（external-secrets-system の `bitwarden-secrets-manager-token` をコピーした）。
+   Secret は BWS の値から手動作成する（operator 廃止済み。`docs/sm-operator-removal.md` 参照）。
 
 4. **Discord アプリ**  
    - OAuth2 リダイレクト: `https://vorelis.kigawa.net/api/v1/auth/discord/callback`
@@ -130,8 +128,8 @@ kubectl --context prod -n kigawa-system-rook-ceph get secret rook-ceph-object-us
    空のままなら `/record start` を実行した人の VC、または自動録音ポリシーに従う。
 5. `replicas` が 1 であることを確認して main にマージする（ArgoCD が同期する）。
 
-Bitwarden で管理する場合は、`vorelis-secrets-bws.yaml` の `vorelis-app` に `bot-token-2` を追加し、
-`VORELIS_TOKEN` の参照先を `vorelis-app` / `bot-token-2` に変える。
+Bitwarden で管理する場合は、BWS の `vorelis-app` 項目に `bot-token-2` を追加し、
+Secret `vorelis-app` を patch して `VORELIS_TOKEN` の参照先を `vorelis-app` / `bot-token-2` に変える。
 
 3 つ目以降は `vorelis-bot-2.yaml` をコピーし、次を変える:
 
@@ -212,10 +210,8 @@ kubectl --context prod -n kigawa-net-vorelis get pods -l app=grafana-vorelis
   ユーザー `vorelis_metrics` と Secret `vorelis-db-metrics`（`username` / `password`）は
   **Git 管理外**なので、クラスタ再構築時は作り直す（手順はマニフェスト冒頭のコメント）。
 - `CreateContainerConfigError` で Pod が起動しないときは Secret のキー不足を疑う。
-  `BitwardenSecret` は `onlyMappedSecrets: true` なので **`spec.map` に無いキーは同期のたびに消える**。
-  Deployment に `secretKeyRef` を足すときは、先に `vorelis-secrets-bws.yaml` の map へ追加する。
-  map にあるのに Secret に無い場合は operator の同期失敗（429 等）を確認する:
-  `kubectl -n kigawa-net-vorelis get bitwardensecret vorelis-app -o jsonpath='{.status}'`。
+  Secret は手動管理なので、`kubectl -n kigawa-net-vorelis get secret vorelis-app` でキーを確認し、
+  足りないキーは BWS の値から `kubectl patch secret` / `kubectl create secret` で追加する。
   bot は 1 レプリカで録音を持つため nodeAffinity で worker5 を避けている。
 - 監視: 外形 `/healthz`（Probe `vorelis-health`、30 秒）と STT `/health`
   （Probe `vorelis-stt-health`）、Grafana ダッシュボード `vorelis-overview`。

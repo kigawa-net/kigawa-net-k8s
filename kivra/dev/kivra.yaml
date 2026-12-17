@@ -432,7 +432,7 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        # BitwardenSecret(kivra-github-app-bws.yaml)が作る Secret。同期前でも pod が起動できるよう optional にする
+        # 手動作成する Secret (docs/sm-operator-removal.md)。無くても pod が起動できるよう optional にする
         - name: github-app
           secret:
             secretName: kivra-github-app

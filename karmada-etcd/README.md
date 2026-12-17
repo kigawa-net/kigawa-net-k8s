@@ -7,7 +7,7 @@ Karmada 専用の external etcd(Inuyama の etcd #1)。`karmada-etcd` namespace�
 
 - StatefulSet `karmada-etcd`(1 レプリカ、Guaranteed QoS)、データは worker3 のローカルディスク(hostPath)
 - `karmada-etcd-lb`(LoadBalancer、`10.0.0.243`、`externalTrafficPolicy: Local`): client 2379 / peer 2380
-- 証明書は Bitwarden(プロジェクト `infra`)から `BitwardenSecret` で同期。**Git には入っていない**
+- 証明書は Bitwarden(プロジェクト `infra`)から**手動で Secret に投入する**(operator 廃止済み。`docs/sm-operator-removal.md`)。**Git には入っていない**
   - `karmada-etcd-ca-crt` / `karmada-etcd-ca-key`: etcd の CA(秘密鍵は**クラスタに渡さない**。member 追加時の証明書発行用)
   - `karmada-etcd-server-crt` / `-key`: etcd #1 のサーバー/ピア証明書(SAN: `10.0.0.243`、`127.0.0.1`、`localhost`、Pod の DNS)
   - `karmada-etcd-client-crt` / `-key`: Karmada API サーバーが etcd に接続するクライアント証明書

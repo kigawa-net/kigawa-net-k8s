@@ -20,12 +20,13 @@ kivra の自己開発エージェントが、Run(attempt)ごとの k8s Job で�
 | `kivra-agent-netpol-proxy.yaml` | job | プロキシの ingress は Job の Pod の 8080 だけ。egress は DNS と、公開 IP の TCP 443 |
 | `kivra-agent-proxy.yaml` | job | egress プロキシの Deployment(**replicas: 0**。非 root、read-only rootfs、drop ALL、seccomp、canal ノードに限定) |
 | `kivra-agent-proxy-svc.yaml` / `-cm.yaml` / `-sa.yaml` | job | Service、非秘密の設定(WIF の ID は空)、ServiceAccount(権限なし) |
-| `kivra-agent-proxy-bws.yaml` | job | Keycloak client secret(BitwardenSecret。bws の ID は設定済み) |
 | `kivra-agent-role.yaml` / `kivra-agent-rb.yaml` | job | agent の Role と RoleBinding(下記の最小権限) |
 | `kivra-agent-ci-dryrun-rb.yaml` | job | PR CI の dry-run の ServiceAccount(`ci-wireguard-dryrun`)に、この namespace の権限を与える RoleBinding。argocd-config ではなくここに置くのは、namespace が無い間に argocd-config の同期を失敗させないため(初回の dry-run だけは Forbidden になる) |
 | `kivra-agent-sa.yaml` | kivra-dev | agent 本体の ServiceAccount |
 | `kivra-agent.yaml` | kivra-dev | agent 本体の Deployment(**replicas: 0**、backend 未設定=docker、executor=stub) |
-| `kivra-agent-bws.yaml` | kivra-dev | agent 本体の Keycloak client secret(BitwardenSecret。bws の ID は設定済み) |
+
+Secret(`kivra-agent-proxy-keycloak` / `kivra-agent-client`)は Git 管理外で手動作成する
+(`docs/sm-operator-removal.md` 参照。旧 `*-bws.yaml` の bwSecretId の値は BWS に残っている)。
 
 ### 設計の選択
 
@@ -42,7 +43,7 @@ kivra の自己開発エージェントが、Run(attempt)ごとの k8s Job で�
 - **NetworkPolicy が効くのは canal-cni=enabled のノードの Pod だけ**(prod の CNI の切替が途中。flannel の Pod と canal の Pod は相互に通信できない)。
   プロキシは `nodeAffinity`(`canal-cni In [enabled]`)で限定した。**Job の Pod は kivra-agent のコード(`K8sJobBuilder` の `nodeSelector: canal-cni=enabled` と、`K8sJobGuard` の許可)の変更が必要=PR 5c の作業**で、ここでは書けない。
   k8s1・k8s2 の切替が終われば、この制約は外せる。
-- **Secret の値は git に無い**: Keycloak client secret は bws から BitwardenSecret で同期する(既存の `kivra-github-app-bws.yaml` と同じ形)。
+- **Secret の値は git に無い**: Keycloak client secret は手動作成する(operator 廃止済み。`docs/sm-operator-removal.md`)。
 - プロキシは Dockerfile では root で動かす前提だが、k8s では `runAsUser: 65532` + `fsGroup` + Secret の `defaultMode: 0440` で非 root にした(PodSecurity restricted のため)。
 - 運用で固定する値: イメージのタグ(Harbor に push 済みか要確認。deploy-dev の自動更新は `kivra.yaml` だけが対象)、WIF の ID、Keycloak client ID。
 
@@ -53,9 +54,10 @@ kivra の自己開発エージェントが、Run(attempt)ごとの k8s Job で�
 1. **Application を足す PR**(済み): `apps/kivra-dev-agent-app.yml` を作る。`kivra-dev-app.yml` と同じ形で `path: kivra/dev-agent`、`recurse: true`、
    `destination.namespace: kigawa-net-kivra-dev-agent`、`syncOptions: [CreateNamespace=true, ApplyOutOfSyncOnly=true]`。prune は有効。
    このマージで namespace・NetworkPolicy・RBAC・ServiceAccount・ConfigMap・Service が作られ、Deployment は replicas 0 で作られる。
-   BitwardenSecret は、bws の Secret の値が同期できるまで Secret が作られないだけで、Pod は 0 なので影響はない。
-2. **Secret の準備(運用者)**: bws の client secret の ID は `*-bws.yaml` に設定済み。
-   `kigawa-system/secret-provider/bitwarden-sync-crn.yaml` の `TARGET_NAMESPACES` に `kigawa-net-kivra-dev-agent` を足す(`bitwarden-sec` の配布)。
+   Secret は手動作成するまで無いだけで、Pod は 0 なので影響はない。
+2. **Secret の準備(運用者)**: `kigawa-system/secret-provider/bitwarden-sync-crn.yaml` の `TARGET_NAMESPACES` に
+   `kigawa-net-kivra-dev-agent` を足す(`bitwarden-sec` の配布)。client secret 本体は BWS の値から手動作成する
+   (`docs/sm-operator-removal.md` 参照)。
    Job の namespace に `harbor-registry`(イメージの pull 用)の Secret が必要(kivra-dev と同じ方法で用意する)。
 3. **値の記入**: `kivra-agent-proxy-cm.yaml` の WIF の 4 つの ID(Anthropic Console の WIF 設定)、`kivra-agent.yaml` の `KIVRA_AGENT_CLIENT_ID`、イメージのタグ。
 4. **default-deny の確認(プロキシも agent も 0 のまま)**: 下の検証 1・2 を、使い捨ての Pod で行う。

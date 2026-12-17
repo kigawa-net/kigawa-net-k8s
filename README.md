@@ -119,7 +119,7 @@ spec:
 |------|---------|-----|
 | サービス (本番) | `kigawa-net-<service>` | `kigawa-net-lp-main` |
 | サービス (開発) | `kigawa-net-<service>-dev` | `kigawa-net-keruta-dev` |
-| システム共通 | そのまま | `argocd`, `tidb-system`, `sm-operator-system` |
+| システム共通 | そのまま | `argocd`, `tidb-system` |
 
 ### ArgoCD Application 名
 
@@ -136,34 +136,18 @@ spec:
 
 **シークレットは Git に保存しません。**
 
-Bitwarden Secrets Manager オペレーターが各 Namespace に自動同期します。
+Bitwarden Secrets Manager オペレーター (`sm-operator-system`) は廃止済み。
+Secret は手動作成するか、`kigawa-system/secret-provider/` の CronJob が配布します。
 
 ### 構成
 
-- オペレーター Namespace: `sm-operator-system`
-- Organization ID: `a2b57f3d-6e2b-4467-b499-b31e00bfd804`
-- 各 Namespace に `bitwarden-sec` という Secret (認証トークン) が必要
+- `bitwarden-sync-crn` (5分ごと): BWS machine account トークンを各 Namespace の
+  `bitwarden-sec` Secret に配布。新しい namespace を追加する際は `TARGET_NAMESPACES` に追記する
+- `harbor-sync-crn` / `cloudflare-sync-crn`: `harbor-registry` / `cloudflare-token` を配布
+- 上記 CronJob が配布しない Secret は `kubectl create secret generic` で手動作成する
+- 廃止の手順と影響 Secret 一覧は `docs/sm-operator-removal.md` を参照
 
-### BitwardenSecret リソースの例
-
-```yaml
-apiVersion: k8s.bitwarden.com/v1
-kind: BitwardenSecret
-metadata:
-  name: my-secret
-  namespace: kigawa-net-<service>
-spec:
-  organizationId: a2b57f3d-6e2b-4467-b499-b31e00bfd804
-  secretName: my-k8s-secret
-  map:
-    - bwSecretId: "<Bitwarden Secret UUID>"
-      secretKeyName: my-key
-  authToken:
-    secretName: bitwarden-sec
-    secretKey: token
-```
-
-### オペレーターが利用できない場合の手動作成
+### 手動作成
 
 ```bash
 kubectl create secret generic <name> \
@@ -216,9 +200,8 @@ kubectl create secret generic <name> \
 | `kigawa-net-lp-main` | ランディングページ |
 | `kigawa-net-nextcloud` | Nextcloud |
 | `kigawa-net-maas` | MAAS |
-| `kigawa-net-secret-provider` | Bitwarden 同期 RBAC |
+| `kigawa-net-secret-provider` | Secret 配布 CronJob (bitwarden/harbor/cloudflare) + RBAC |
 | `tidb-system` | TiDB オペレーター + CRD |
-| `sm-operator-system` | Bitwarden SM オペレーター |
 | `fonsole` | Fonsole バックアップシステム |
 | `default` | Diver-MC Minecraft |
 

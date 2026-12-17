@@ -2,7 +2,7 @@
 #
 # - etcd: external etcd #1(karmada-etcd namespace、VIP 10.0.0.243)。将来、Soichiro / IONOS の member を足す。
 # - API サーバー: LoadBalancer、VIP 10.0.0.242、karmada.kigawa.net の SAN を含む。
-# - 証明書: API サーバーの CA は Bitwarden の karmada-apiserver-ca-*(BitwardenSecret karmada-apiserver-ca-bws)。
+# - 証明書: API サーバーの CA は Bitwarden の karmada-apiserver-ca-* (operator 廃止済みのため手動で Secret に投入する。docs/sm-operator-removal.md)。
 #   front-proxy CA と ServiceAccount 鍵は Operator が自動生成し、クラスタ内の Secret に保管する
 #   (3 拠点化するときに、他拠点へ配る必要がある)。
 # - 各コンポーネントは 2 レプリカで、worker に分散する(固定しない)。
