@@ -21,6 +21,12 @@ spec:
       labels:
         app: opencode-backend
     spec:
+      # 2026-12-17: default pod が worker4 に飛んで RBD の異ノード付け替えで
+      # 起動が10分以上止まった(worker4 の kubelet は進行せず)。baton・infra を
+      # 含め実態は全 pod main で稼働しており、data/workspace の RBD も main に
+      # 付いたままのため、default も main に固定する。
+      nodeSelector:
+        kubernetes.io/hostname: main
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
