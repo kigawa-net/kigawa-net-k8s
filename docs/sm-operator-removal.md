@@ -2,6 +2,10 @@
 
 日付: 2026-12-17
 
+> **実施済み (2026-12-17)**: 下記の手順は完了している。今回の削除対象 Secret 102 件の
+> バックアップ実体は `/data/opencode/state/smop-backup/{47,extra}/` (恒久領域) にある。
+> BWS 由来 Secret の更新は手動 (`kubectl patch secret`) で行う。
+
 ## 背景
 
 - `sm-operator` は Bitwarden API のレート制限 (429) や machine token 失効 (401 invalid_client) で
