@@ -67,8 +67,11 @@ spec:
             - /models/qwen4/Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00001-of-00002.gguf
             - --port
             - "8000"
+            # vorelis の要約プロンプト(16.4K tokens)が slot 16384 に収まらなかった
+            # (parallel 2 で slot=ctx/2)。40960 で slot 20480 に拡張。
+            # VRAM は 12GB のうち ~3.1GB 空き。KV 増分で OOM する場合は revert。
             - --ctx-size
-            - "32768"
+            - "40960"
             - --n-gpu-layers
             - "99"
             - --jinja
