@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: maas-postgres
+spec:
+  serviceName: maas-postgres-svc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: maas-postgres
+  template:
+    metadata:
+      labels:
+        app: maas-postgres
+    spec:
+      # MAAS 管理のマシン(k8s-worker3・k8s-worker5)は、ブート順がネットワーク優先で、起動のたびに MAAS(Region と DB)に
+      # 「ローカルのディスクから起動せよ」と答えてもらう。DB がそのノードに載っていると、ノードが落ちたときに、
+      # MAAS も落ちて、自分で起動できない(2026-12-13。worker3 が停止し、PXE が TFTP を取れず、起動できなかった)。
+      # そのため、MAAS 管理のマシンには載せない。
+      # DB のボリュームは Ceph RBD で、RBD の CSI ノードプラグインが入っているノードでしか、マウントできない。
+      # control-plane(k8s1・k8s2・k8s4)には入っていない(2026-12-13、k8s2 に寄せて、
+      # `CSINode k8s2 does not contain driver ...rbd.csi.ceph.com` でマウントできなかった)ので、worker に限る。
+      # main は開発 PC(cordon されることがある)なので、載せない。
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k8s-worker1", "k8s-worker4"]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k8s-worker4"]
+      containers:
+        - name: postgres
+          image: postgres:14
+          env:
+            - name: POSTGRES_DB
+              value: maas
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: maas-postgres
+                  key: user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: maas-postgres
+                  key: pass
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          # Ceph RBD(I/O が遅い)上で動くため、probe のタイムアウトを既定の 1 秒にすると、一時的な遅延で
+          # liveness が失敗し、PostgreSQL が再起動される(2026-10-10 までに 54 回、infra#207)。
+          # 起動の確認を待てる時間と、liveness の許容を、広げる。
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "maas", "-d", "maas"]
+            failureThreshold: 60
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "maas", "-d", "maas"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: rook-ceph-rbd
+        resources:
+          requests:
+            storage: 20Gi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: maas-postgres-svc
+spec:
+  selector:
+    app: maas-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
