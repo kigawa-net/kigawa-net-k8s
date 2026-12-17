@@ -24,10 +24,14 @@ for _d in /nfs/state /nfs/state/pods/baton; do
   [ -d "$_d" ] && STATE_DIRS+=("$_d")
 done
 
-# pick <相対パス...> : 最初に存在した候補の絶対パスを吐く（無ければ rc=1）
+# pick <相対パス...> : 最初に存在した候補の絶対パスを吐く（無ければ rc=1）。
+# 絶対パス（/ で始まる）を渡したときは候補ディレクトリを経由せず直接見る。
 pick() {
   local rel c
   for rel in "$@"; do
+    case "$rel" in
+      /*) if [ -e "$rel" ]; then printf '%s\n' "$rel"; return 0; fi ; continue ;;
+    esac
     for c in "${STATE_DIRS[@]}"; do
       if [ -e "$c/$rel" ]; then printf '%s\n' "$c/$rel"; return 0; fi
     done
@@ -90,8 +94,11 @@ if [ -s "$SA/token" ] && [ -s "$SA/ca.crt" ]; then
 fi
 
 # gh（hosts.yml 優先、無ければ token から生成）
-_ghsrc=$(pick gh/hosts.yml || true)
-_ghtok=$(pick gh/token || true)
+# NFS-free pod では gh の実体が config seed 側（~/.config/opencode/gh）に
+# ある（~/.config/gh は空の共有 PVC マウントのことがある）。state になければ
+# そちらから復元する（2026-12-17 実測: project pod が gh 未ログインになった）。
+_ghsrc=$(pick gh/hosts.yml "$HOME/.config/opencode/gh/hosts.yml" || true)
+_ghtok=$(pick gh/token "$HOME/.config/opencode/gh/token" || true)
 if [ ! -s "$HOME/.config/gh/hosts.yml" ]; then
   if [ -n "$_ghsrc" ]; then
     cp "$_ghsrc" "$HOME/.config/gh/hosts.yml"; chmod 600 "$HOME/.config/gh/hosts.yml"
