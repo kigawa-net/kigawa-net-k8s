@@ -13,7 +13,7 @@ Layered pattern: a root app (`apps/apps-app.yml`) recursively syncs everything i
 
 - **Root**: `apps/apps-app.yml` — manages all children + defines the `kigawa-net` AppProject
 - **Sync policy**: All apps use automated sync with prune enabled; selfHeal is enabled only for MAAS and TiDB
-- **Project permissions**: Allows namespaces matching `kigawa-net*` plus `gpu-operator`, `sm-operator-system`, `tidb-system`, `onemc-rpgcore`, `arc-systems`, `arc-runners`
+- **Project permissions**: Allows namespaces matching `kigawa-net*` plus `gpu-operator`, `tidb-system`, `onemc-rpgcore`, `arc-systems`, `arc-runners`
 - **Source repos**: `https://github.com/kigawa-net/*`, `oci://ghcr.io/actions/actions-runner-controller-charts`, Helm repos for KubeRay and NVIDIA
 - **Sync waves**: `arc-controller` deploys at wave `-1` (before runners), `arc-secret` at wave `0`
 
@@ -57,7 +57,7 @@ Distributed SQL. Namespace: `tidb-system`. Deployed via Helm (operator + CRDs se
 GitHub Actions Runner Controller。OneServerMC org 向けのセルフホストランナーを提供。
 - **Controller**: namespace `arc-systems`、Helm chart `gha-runner-scale-set-controller`
 - **Runners**: namespace `arc-runners`、`runs-on: arc-runner-set` で参照、dind 有効
-- **Secret**: `arc/github-secret-bws.yml` — GitHub App 認証 (app_id / installation_id / private_key)
+- **Secret**: `arc-github-secret*` (namespace `arc-runners`) — GitHub App 認証 (app_id / installation_id / private_key)。手動管理 (`docs/sm-operator-removal.md` 参照)
 - 新しい namespace に追加する場合は `bitwarden-sync-crn.yaml` の `TARGET_NAMESPACES` にも追記
 
 ### OneServerMC (`apps/one-project.yml`, `apps/rpgcore-dev-app.yml`, `apps/rpgcore-stg-app.yml`, `apps/oneserver-*-app.yml`)
@@ -97,16 +97,17 @@ CLAUDE.md参照）。
   `fusha-task-stg` にデプロイ。MariaDB（StatefulSet）も同じnamespace内に同居させている
 - prod環境は未着手（専用k8sクラスタ用意待ち）
 
-### Bitwarden / Secret Provider (`kigawa-system/secret-provider/`, `apps/bitwarden-sm-operator-app.yml`)
-Bitwarden Secrets Manager operator syncs secrets into each namespace via `BitwardenSecret` CRDs. Organization ID: `a2b57f3d-6e2b-4467-b499-b31e00bfd804`. Each namespace requires a `bitwarden-sec` secret containing the auth token.
-
-`bitwarden-sync-crn.yaml` CronJob (5分ごと) が `kigawa-system` の `bitwarden-sec` を各 namespace に同期。新しい namespace を追加する際は `TARGET_NAMESPACES` リストに追記する。
+### Secret Provider (`kigawa-system/secret-provider/`, `apps/secret-provider-app.yml`)
+Bitwarden Secrets Manager operator (`sm-operator-system`) は廃止済み。Secret は手動管理。
+`bitwarden-sync-crn.yaml` CronJob (5分ごと) が `kigawa-system` の `bitwarden-sec` (BWS machine account トークン) を各 namespace に同期。新しい namespace を追加する際は `TARGET_NAMESPACES` リストに追記する。
+`harbor-sync-crn.yaml` / `cloudflare-sync-crn.yaml` が `harbor-registry` / `cloudflare-token` を配布する。
+廃止時の手順と影響 Secret 一覧は `docs/sm-operator-removal.md` を参照。
 
 ## Secret Management Pattern
 
-Secrets are **not stored in git**. Each service has a `BitwardenSecret` resource (kind: `k8s.bitwarden.com/v1`) that maps Bitwarden secret IDs to Kubernetes secret keys. The operator syncs these automatically.
+Secrets are **not stored in git**. Create them manually with `kubectl`, or let the CronJobs in `kigawa-system/secret-provider/` distribute them (`bitwarden-sec` token, `harbor-registry`, `cloudflare-token`).
 
-To manually create secrets (if operator is unavailable):
+To manually create secrets:
 ```bash
 kubectl create secret generic <name> --from-literal=<key>="<value>" -n <namespace>
 ```
@@ -151,9 +152,8 @@ argocd app get kigawa-net-keruta-dev-app
 | `kigawa-net-lp-main` | Landing page |
 | `kigawa-net-nextcloud` | Nextcloud |
 | `kigawa-net-maas` | MAAS |
-| `kigawa-net-secret-provider` | Bitwarden sync RBAC |
+| `kigawa-net-secret-provider` | Secret 配布 CronJob + RBAC |
 | `tidb-system` | TiDB operator + CRDs |
-| `sm-operator-system` | Bitwarden SM operator |
 | `fonsole` | Fonsole backup system |
 | default | Diver-MC Minecraft |
 | `arc-systems` | ARC controller |
