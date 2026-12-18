@@ -1,0 +1,122 @@
+# baton-mcp-setup — realm develop の匿名 DCR（Trusted Hosts）と MCP 用クライアントの存在保証
+#
+# 1 時間ごとに以下を冪等に保証する（作成と設定修正のみ。削除は絶対にしない）:
+#   - Trusted Hosts ポリシー: host-sending=false（送信元 IP 検証は Claude 等の
+#     公開 DCR と相性が悪いためオフ）、redirect URI 検証は on、許可ホストは
+#     user.kigawa.net / claude.ai / localhost / 127.0.0.1 / *.kigawa.net
+#   - クライアント 12 件（opencode / baton / baton-mcp / velink / velink-desktop /
+#     step-ca / fomage / mcp-server / open-webui / litellm-ui / keruta / account-console）
+#   - baton-mcp の audience mapper（aud に baton を含める）
+#
+# Secret baton-mcp-setup の clients.json には client secret が入るため git には載せない。
+# 再生成（クラスタに既存の Secret から）:
+#   kubectl get secret baton-mcp-setup -n keycloak -o json \
+#     | jq '{apiVersion:"v1",kind:"Secret",metadata:{name:.metadata.name,namespace:.metadata.namespace,labels:.metadata.labels},type:.type,data:.data}' \
+#     > baton-mcp-setup-secret.yaml && kubectl apply -f baton-mcp-setup-secret.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: baton-mcp-setup
+  namespace: keycloak
+  labels:
+    app: baton-mcp-setup
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: baton-mcp-setup
+        spec:
+          restartPolicy: OnFailure
+          volumes:
+            - name: kc-admin
+              secret:
+                secretName: keycloak-initial-admin
+                items:
+                  - key: password
+                    path: password
+            - name: clients
+              secret:
+                secretName: baton-mcp-setup
+                items:
+                  - key: clients.json
+                    path: clients.json
+          containers:
+            - name: reconcile
+              image: alpine:3.21
+              command: ["sh", "-c"]
+              args:
+                - |
+                  apk add --no-cache curl jq >/dev/null 2>&1
+                  PASS=$(cat /var/run/secrets/keycloak-admin/password)
+                  KC_URL="https://keycloak-service.keycloak.svc.cluster.local:8443"
+                  REALM="develop"
+                  PT="org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy"
+                  TOKEN=$(curl -sk -X POST "$KC_URL/realms/master/protocol/openid-connect/token" \
+                    -d "client_id=admin-cli&username=admin&password=${PASS}&grant_type=password" \
+                    | jq -r '.access_token // empty')
+                  [ -n "$TOKEN" ] || { echo "ERROR: no admin token"; exit 1; }
+                  AUTH="Authorization: Bearer $TOKEN"
+
+                  # --- 1) 匿名 DCR の Trusted Hosts（host-sending は送信元 IP 検証なので必ず false） ---
+                  TRUSTED_ID=$(curl -sk "$KC_URL/admin/realms/$REALM/components" -H "$AUTH" \
+                    | jq -r --arg pt "$PT" '[.[] | select(.providerType == $pt and .providerId == "trusted-hosts" and .subType == "anonymous")][0].id // empty')
+                  CFG='{"trusted-hosts":["user.kigawa.net","claude.ai","localhost","127.0.0.1","*.kigawa.net"],"host-sending-registration-request-must-match":["false"],"client-uris-must-match":["true"]}'
+                  if [ -z "$TRUSTED_ID" ]; then
+                    BODY=$(jq -n --arg realm_id "$REALM" --argjson cfg "$CFG" \
+                      '{name:"Trusted Hosts", providerId:"trusted-hosts", providerType:$pt, subType:"anonymous", parent:$realm_id, config:$cfg}' --arg pt "$PT")
+                    code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$KC_URL/admin/realms/$REALM/components" \
+                      -H "$AUTH" -H "Content-Type: application/json" -d "$BODY")
+                    echo "trusted-hosts: created ($code)"
+                  else
+                    NEEDS=$(curl -sk "$KC_URL/admin/realms/$REALM/components/$TRUSTED_ID" -H "$AUTH" \
+                      | jq --argjson cfg "$CFG" \
+                      '((.config["trusted-hosts"] // []) | sort) != ($cfg["trusted-hosts"] | sort) or ((.config["host-sending-registration-request-must-match"] // []) | sort) != ($cfg["host-sending-registration-request-must-match"] | sort) or ((.config["client-uris-must-match"] // []) | sort) != ($cfg["client-uris-must-match"] | sort)')
+                    if [ "$NEEDS" = "true" ]; then
+                      BODY=$(curl -sk "$KC_URL/admin/realms/$REALM/components/$TRUSTED_ID" -H "$AUTH" | jq -c --argjson cfg "$CFG" '.config = $cfg')
+                      code=$(curl -sk -o /dev/null -w '%{http_code}' -X PUT "$KC_URL/admin/realms/$REALM/components/$TRUSTED_ID" \
+                        -H "$AUTH" -H "Content-Type: application/json" -d "$BODY")
+                      echo "trusted-hosts: updated ($code)"
+                    else
+                      echo "trusted-hosts: ok"
+                    fi
+                  fi
+
+                  # --- 2) クライアントの存在保証（作成のみ。削除は絶対にしない） ---
+                  jq -c '.[]' /data/clients.json | while read -r client; do
+                    CID=$(printf '%s' "$client" | jq -r '.clientId')
+                    N=$(curl -sk "$KC_URL/admin/realms/$REALM/clients?clientId=$CID" -H "$AUTH" | jq -r 'length')
+                    if [ "$N" != "0" ]; then echo "client ok: $CID"; continue; fi
+                    code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$KC_URL/admin/realms/$REALM/clients" \
+                      -H "$AUTH" -H "Content-Type: application/json" -d "$client")
+                    echo "client created: $CID ($code)"
+                  done
+
+                  # --- 3) baton-mcp の audience mapper（aud に baton を含める） ---
+                  BMID=$(curl -sk "$KC_URL/admin/realms/$REALM/clients?clientId=baton-mcp" -H "$AUTH" | jq -r '.[0].id // empty')
+                  if [ -n "$BMID" ]; then
+                    HAS=$(curl -sk "$KC_URL/admin/realms/$REALM/clients/$BMID/protocol-mappers/models" -H "$AUTH" \
+                      | jq '[.[] | select(.name == "baton-audience")] | length')
+                    if [ "$HAS" = "0" ]; then
+                      MAPPER='{"name":"baton-audience","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","consentRequired":false,"config":{"access.token.claim":"true","id.token.claim":"false","included.client.audience":"baton"}}'
+                      code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$KC_URL/admin/realms/$REALM/clients/$BMID/protocol-mappers/models" \
+                        -H "$AUTH" -H "Content-Type: application/json" -d "$MAPPER")
+                      echo "baton-mcp mapper: created ($code)"
+                    else
+                      echo "baton-mcp mapper: ok"
+                    fi
+                  fi
+                  echo "reconcile done"
+              volumeMounts:
+                - name: kc-admin
+                  mountPath: /var/run/secrets/keycloak-admin
+                  readOnly: true
+                - name: clients
+                  mountPath: /data
+                  readOnly: true
