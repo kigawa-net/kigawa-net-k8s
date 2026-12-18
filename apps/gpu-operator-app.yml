@@ -42,12 +42,15 @@ spec:
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
       name: nodefeatures.nfd.k8s-sigs.io
+      namespace: [""]
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
       name: nodefeaturegroups.nfd.k8s-sigs.io
+      namespace: [""]
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
       name: nodefeaturerules.nfd.k8s-sigs.io
+      namespace: [""]
 
   destination:
     server: https://kubernetes.default.svc
