@@ -31,6 +31,7 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       containers:
@@ -138,6 +139,7 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       # default と同じ理由(2026-12-17 d63151d)。baton pod は 2026-12-18 に worker4
@@ -233,6 +235,7 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       # default と同じ理由(2026-12-17 d63151d)。
