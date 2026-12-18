@@ -95,7 +95,10 @@ spec:
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 20
-            failureThreshold: 3
+            # DB switchover 中は /healthz が DB 超時間で連続失敗する。再起動ループを
+            # 避けるため許容回数を 3→6(約2分)に緩和。2026-12-18 の OS 再配置中に
+            # mariadb-operator の switchover が多発した際の観測による。
+            failureThreshold: 6
             timeoutSeconds: 5
           resources:
             requests:
