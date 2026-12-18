@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: harbor.kigawa.net/library/vorelis-worker:1b625ba674517f42664b13c0cd159005b83d6232
+          image: harbor.kigawa.net/library/vorelis-worker:a6ad16d6b6761f319ac74658cfbebe73e9e2111e
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
