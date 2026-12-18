@@ -35,6 +35,20 @@ spec:
         validator:
           enabled: false
 
+  # NFD CRD は node-feature-discovery-app 側も同じ chart が管理しており、
+  # 2 アプリのマニフェストの微妙な差で恒常 OutOfSync になっていた。
+  # CRD の diff は cosmetic なので ignoreDifferences で無視する。
+  ignoreDifferences:
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      name: nodefeatures.nfd.k8s-sigs.io
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      name: nodefeaturegroups.nfd.k8s-sigs.io
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      name: nodefeaturerules.nfd.k8s-sigs.io
+
   destination:
     server: https://kubernetes.default.svc
     namespace: gpu-operator
