@@ -148,6 +148,10 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
+      # default と同じ理由(2026-12-17 d63151d)。baton pod は 2026-12-18 に worker4
+      # に飛んだ(RBD の異ノード付け替えが毎回の再起動リスクになる)。
+      nodeSelector:
+        kubernetes.io/hostname: main
       containers:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
@@ -243,6 +247,9 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
+      # default と同じ理由(2026-12-17 d63151d)。
+      nodeSelector:
+        kubernetes.io/hostname: main
       containers:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
