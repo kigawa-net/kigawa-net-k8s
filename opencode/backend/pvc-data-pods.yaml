@@ -9,7 +9,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: rook-ceph-rbd
+  storageClassName: rook-ceph-rbd-ssd
   resources:
     requests:
       storage: 5Gi
@@ -22,7 +22,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: rook-ceph-rbd
+  storageClassName: rook-ceph-rbd-ssd
   resources:
     requests:
       storage: 5Gi
