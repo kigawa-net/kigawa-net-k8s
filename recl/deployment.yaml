@@ -72,10 +72,10 @@ spec:
               value: "fortis-ha-0=fortis-ha-0.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443,fortis-ha-1=fortis-ha-1.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443,fortis-ha-2=fortis-ha-2.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443"
             # 初期接続ノード。フォロワーの NOT_LEADER に leaderHint が付かない期間があり
             # （2026-12-16〜、fortis 側調査中）、ヒント無しだと recl が諦めて
-            # storage_unavailable になるため、現リーダーを初期接続にする。
+            # storage_unavailable になるため、現リーダーを初期接続にする（2026-12-18 時点で ha-1）。
             # リーダーが移ったらこの値も更新する（恒久対応は fortis/recl 側）。
             - name: RECL_FORTIS_NODE_ID
-              value: "fortis-ha-2"
+              value: "fortis-ha-1"
             - name: RECL_FORTIS_CA
               value: "/etc/fortis-client/ca.crt"
             - name: RECL_FORTIS_CLIENT_CERT
