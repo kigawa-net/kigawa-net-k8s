@@ -44,7 +44,7 @@ spec:
       containers:
         - name: api
           # CI（.github/workflows/release.yml）が main のたびに上書きする。固定したい場合はタグを SHA にする。
-          image: harbor.kigawa.net/library/vorelis-api:d82b2e0b18a8a941c1adf3f8f888adf0a49978a7
+          image: harbor.kigawa.net/library/vorelis-api:f7c54bcb650a7893e5c4ca59428ea01f3b5a4a87
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
