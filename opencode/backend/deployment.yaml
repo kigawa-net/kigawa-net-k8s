@@ -4,8 +4,12 @@ metadata:
   name: opencode-backend
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
-  # 2026-12-12 切替済み(entrypoint の自滅は #199 で解消)。ArgoCD の selfHeal が手動 scale を 0 に戻すため、リポジトリ側で 1 にする。
+  replicas: 0
+  # 2026-12-18 main pod 段階的廃止 Phase 2（baton v0.10.405 で image 追従先を
+  # pod_base_image() に分離済み。履歴はホスト opencode.db へ移行 = pod DB が上位集合のため
+  # 置き換えで統合）。移行確認後、Deployment/Service も削除する（Phase 3）。
+  # data PVC(opencode-backend-data) はロールバック・照合のために当面保持。
+  # 戻すときは replicas: 1（旧コメント: 2026-12-12 切替済み、entrypoint 自滅は #199 で解消）。
   # main の opencode(opencode-main.service)と同時起動は SQLite 破損のため禁止。ロールバック時は 0 にしてから main を起動。
   # 履歴(SQLite: opencode.db)は、専用の Ceph RBD(opencode-backend-data)に置く。NFS 越しの共有は破損の原因だった。
   # 2026-12-16 から pod は NFS を使わない(baton v0.10.331 と同じ構成)。config/state は data PVC(/data/opencode)へ
