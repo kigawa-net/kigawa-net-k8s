@@ -16,7 +16,7 @@ spec:
       releaseName: nextcloud
       valuesObject:
         image:
-          tag: 34.0.6-apache
+          tag: 34.0.7-apache
 
         nextcloud:
           host: nextcloud.kigawa.net
