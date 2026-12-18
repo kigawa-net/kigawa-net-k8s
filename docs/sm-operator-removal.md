@@ -230,3 +230,16 @@ BWS の項目から各 Secret が自動再作成される。BWS 側の項目は�
 - infra リポジトリ `platform/*/outputs.tf` の description
   (「set as bwSecretId in a BitwardenSecret CRD」という説明の修正)
   Terraform の BWS 項目自体はロールバック用に維持する
+
+## 遭遇した障害と復旧 (2026-12-19)
+
+- `kigawa-net-vorelis` の `vorelis-app` が `bot-token` キー欠けのまま再作成され、
+  `vorelis-bot` が 12/18 から 12/19 まで CreateContainerConfigError で停止した。
+- BWS のデータ自体は削除されておらず、機械アカウントのアクセストークンで復元できた:
+  `bws secret get <id>` → `kubectl -n kigawa-net-vorelis patch secret vorelis-app
+  -p '{"stringData":{"bot-token":"…"}}'` → bot pod を削除して 1/1 Running。
+- vorelis の Secret は全て BWS に残っている（`vorelis-bot-token` /
+  `vorelis-app-session-secret` / `vorelis-app-metrics-token` / `vorelis-db-pass` 等、
+  `bws secret list` で確認できる）。手動再作成時は BWS との突き合わせを推奨。
+- 教訓: Secret を手動再作成するときは BWS の鍵一覧と diff を取る。欠落キーは
+  Pod が起動しない形で即露見するが、参照されるまで気付けない場合もある。
