@@ -125,6 +125,24 @@ for _g in "$LOCAL/gh" /usr/bin/gh /usr/local/bin/gh; do
   if [ -x "$_g" ]; then _ghbin="$_g"; break; fi
 done
 if [ -n "$_ghbin" ]; then
+  if [ -L "$HOME/.gitconfig" ]; then
+    # baton が seed する symlink。user の識別情報は baton.json 管理なので
+    # 上書きしない。credential helper が無ければ symlink の先へ足す。
+    # （2026-12-18: pod の起動のたびに [user] を書くと、baton の設定画面で
+    # 変えたコミット識別情報が次の起動で元に戻ってしまうため。）
+    _gt=$(readlink -f "$HOME/.gitconfig" 2>/dev/null || true)
+    if [ -n "$_gt" ] && ! grep -qs "auth git-credential" "$_gt"; then
+      cat >> "$_gt" <<EOF
+[credential "https://github.com"]
+	helper =
+	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
+EOF
+      echo "gitconfig credential <- $_ghbin (symlink)"
+    fi
+  else
   cat > "$HOME/.gitconfig" <<EOF
 [user]
 	name = kigawa
@@ -137,6 +155,7 @@ if [ -n "$_ghbin" ]; then
 	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
 EOF
   echo "gitconfig <- $_ghbin"
+  fi
 fi
 
 # step（Forgejo の OIDC SSH 証明書用の CA 設定）
