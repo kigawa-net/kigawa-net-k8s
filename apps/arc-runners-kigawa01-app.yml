@@ -41,12 +41,15 @@ spec:
                 image: ghcr.io/actions/actions-runner:2.339.0
                 command: ["/home/runner/run.sh"]
                 resources:
+                  # RpgCore と同様に Gradle daemon + Kotlin daemon + 並列 test JVM で
+                  # 8Gi を超え cgroup OOM となり "lost communication" で CI が落ちる
+                  # ため 16Gi に増強 (2026-12-17 の onemc 版と同じ対応)
                   requests:
-                    memory: "512Mi"
-                    cpu: "500m"
+                    memory: "4Gi"
+                    cpu: "2"
                     ephemeral-storage: "30Gi"
                   limits:
-                    memory: "8Gi"
+                    memory: "16Gi"
                     cpu: "4"
                 volumeMounts:
                   - name: gradle-home
