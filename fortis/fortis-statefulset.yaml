@@ -25,10 +25,11 @@ spec:
   # こちらを向いている（readiness はリーダーのみ 200）。
   #
   # ロールアウトの注意: readiness がリーダーのみ 200 のため、RollingUpdate は新しい Pod が
-  # Ready にならず止まる。テンプレート変更時は Pod を手動で作り直す（1 台ずつ消し、
-  # quorum 2/3 を保つ。データは Pod 別 PVC に残る）。
+  # Ready にならず止まる（しかも StatefulSet は最上位 ordinal から当たるのでリーダーが
+  # 最初に再作成される）。テンプレート変更時は OnDelete で Pod を手動で作り直す
+  # （フォロワーから 1 台ずつ。quorum 2/3 を保つ。データは Pod 別 PVC に残る）。
   updateStrategy:
-    type: RollingUpdate
+    type: OnDelete
   # Parallel が必須: OrderedReady だと fortis-ha-0 が Ready になるまで 1・2 を作らず、
   # 1 台では quorum（2/3）が組めずリーダー不在→誰も Ready にならないデッドロック。
   podManagementPolicy: Parallel
@@ -143,6 +144,11 @@ spec:
               value: "5000"
             - name: FORTIS_RAFT_REQUEST_TIMEOUT_MS
               value: "5000"
+            # Raft イベントの詳細ログ（vote / appendEntries など）。
+            # フォロワーの NOT_LEADER に leaderHint が付かない障害（2026-12-16〜）の
+            # 切り分け用。一時的に有効。解決後に外す（ログは出力分だけ増える）。
+            - name: FORTIS_RAFT_LOG
+              value: "true"
           livenessProbe:
             httpGet:
               path: /health
