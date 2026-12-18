@@ -13,6 +13,13 @@ spec:
     helm:
       releaseName: gpu-operator
       valuesObject:
+        # NFD は node-feature-discovery-app 側のマニフェスト(gen ディレクトリ)で管理しており、
+        # gpu-operator chart と二重管理になって恒常 OutOfSync になっていた。
+        # nfd.enabled: false で gpu-operator 側の NFD(CRD/Deployment)を無効化し、
+        # node-feature-discovery-app に一元管理を委ねる(GFD は NFD の NodeFeature に
+        # 依存するが、nfd 側の Deployment は残るため動作に影響しない)。
+        nfd:
+          enabled: false
         # ドライバーはホスト側にインストール済み
         driver:
           enabled: false
@@ -34,23 +41,6 @@ spec:
         # validator は CUDA テストを実行するため Kepler では動作しない可能性がある
         validator:
           enabled: false
-
-  # NFD CRD は node-feature-discovery-app 側も同じ chart が管理しており、
-  # 2 アプリのマニフェストの微妙な差で恒常 OutOfSync になっていた。
-  # CRD の diff は cosmetic なので ignoreDifferences で無視する。
-  ignoreDifferences:
-    - group: apiextensions.k8s.io
-      kind: CustomResourceDefinition
-      name: nodefeatures.nfd.k8s-sigs.io
-      namespace: [""]
-    - group: apiextensions.k8s.io
-      kind: CustomResourceDefinition
-      name: nodefeaturegroups.nfd.k8s-sigs.io
-      namespace: [""]
-    - group: apiextensions.k8s.io
-      kind: CustomResourceDefinition
-      name: nodefeaturerules.nfd.k8s-sigs.io
-      namespace: [""]
 
   destination:
     server: https://kubernetes.default.svc
