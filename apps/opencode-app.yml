@@ -20,3 +20,11 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ApplyOutOfSyncOnly=true
+  # restartedAt は kubectl rollout restart の痕跡。live にだけ付いていて
+  # git に無いと ArgoCD が sync するたびに消して Deployment を再デプロイ
+  # してしまう(RS が数十個に増殖、RBD の Multi-Attach の引き金にもなった)。
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/template/metadata/annotations/kubectl.kubernetes.io/restartedAt
