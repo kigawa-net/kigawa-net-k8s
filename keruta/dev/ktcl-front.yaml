@@ -20,7 +20,7 @@ spec:
       containers:
         - name: ktcl-front
           image: harbor.kigawa.net/private/ktcl-front:659/merge-1b0b7ecffe8ca10be25aa0308d12ede8ec95cfff
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
               protocol: TCP

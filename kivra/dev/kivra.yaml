@@ -26,7 +26,7 @@ spec:
       containers:
         - name: kivra
           image: harbor.kigawa.net/library/kivra:main-e18fdfebfe749219b679336dafd7685f2cc2a313
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

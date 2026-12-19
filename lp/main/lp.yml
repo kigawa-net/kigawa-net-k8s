@@ -20,7 +20,7 @@ spec:
       containers:
         - name: lp
           image: harbor.kigawa.net/private/portfolio:main-e857969f27183955f4151769d1602166245f6713
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
               protocol: TCP
