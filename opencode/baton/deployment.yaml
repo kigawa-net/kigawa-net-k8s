@@ -1,0 +1,180 @@
+# baton 本体を k8s で 2 replicas 動かす（冗長化）。
+#
+# 設定・状態は MariaDB（baton-cache の `opencode_assets` の baton/ プレフィックス）が正。
+# ホストの `~/.config/baton` は初回に `baton --import-opencode-assets` で取り込む
+# （baton の README「設定・状態の保存先」参照）。NFS は使わない。
+#
+# 前提:
+#   - Secret `baton-cache`（mariadb の接続先。既存）
+#   - Secret `baton-main-opencode`（default backend のパスワード。README 参照）
+#   - イメージ `harbor.kigawa.net/private/baton`（baton の CI がビルド）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      # 1 つは常に Ready を保つ（Ingress が 2 pod に振るため）。
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: baton
+  template:
+    metadata:
+      labels:
+        app: baton
+    spec:
+      serviceAccountName: baton
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      imagePullSecrets:
+        - name: harbor-registry
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: baton
+      containers:
+        - name: baton
+          # CI(.github/workflows/image.yml) が main-<sha> に更新する。初回は latest。
+          image: harbor.kigawa.net/private/baton:latest
+          imagePullPolicy: Always
+          args:
+            # 共有設定の host は pod で bind できないので上書きする。
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8788"
+          ports:
+            - name: http
+              containerPort: 8788
+          env:
+            - name: HOME
+              value: /home/kigawa
+            # 定期送信の cron はローカル時刻で照合する（pod の既定は UTC）。
+            - name: TZ
+              value: Asia/Tokyo
+            # アップロードを workspace 共有 PVC に置く（pod をまたいで添付できる）。
+            - name: XDG_CACHE_HOME
+              value: /home/kigawa/dev/.baton-cache
+            # 設定・状態の共有ストア（assets）。Secret baton-cache が正。
+            - name: BATON_DB_HOST
+              valueFrom: {secretKeyRef: {name: baton-cache, key: host}}
+            - name: BATON_DB_PORT
+              valueFrom: {secretKeyRef: {name: baton-cache, key: port}}
+            - name: BATON_DB_USER
+              valueFrom: {secretKeyRef: {name: baton-cache, key: user}}
+            - name: BATON_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: baton-cache, key: pass}}
+            - name: BATON_DB_DATABASE
+              valueFrom: {secretKeyRef: {name: baton-cache, key: database}}
+            # セッションキャッシュ（停止中 pod の会話表示）も同じ DB。
+            - name: BATON_CACHE_HOST
+              valueFrom: {secretKeyRef: {name: baton-cache, key: host}}
+            - name: BATON_CACHE_PORT
+              valueFrom: {secretKeyRef: {name: baton-cache, key: port}}
+            - name: BATON_CACHE_USER
+              valueFrom: {secretKeyRef: {name: baton-cache, key: user}}
+            - name: BATON_CACHE_PASSWORD
+              valueFrom: {secretKeyRef: {name: baton-cache, key: pass}}
+            - name: BATON_CACHE_DATABASE
+              valueFrom: {secretKeyRef: {name: baton-cache, key: database}}
+            # main バックエンド（default の OpenCode pod）。パスワードは
+            # pod の /data/opencode/state/pod-default.password と同値。
+            - name: OPENCODE_URL
+              value: http://opencode-backend.kigawa-net-opencode.svc
+            - name: OPENCODE_PASSWORD
+              valueFrom: {secretKeyRef: {name: baton-main-opencode, key: password}}
+            # 自動更新はイメージ更新で行う（共有チェックアウトを書き換えない）。
+            - name: BATON_AUTO_UPDATE
+              value: "0"
+            # in-cluster の kubeconfig（下の ConfigMap）。context 名は prod。
+            - name: KUBECONFIG
+              value: /etc/baton/kubeconfig
+            - name: BATON_KUBECTL_CONTEXT
+              value: prod
+          volumeMounts:
+            - name: kubeconfig
+              mountPath: /etc/baton
+              readOnly: true
+            - name: workspace
+              mountPath: /home/kigawa/dev
+          readinessProbe:
+            # /health は OpenCode に届かなくても 200 を返す（UI と OIDC は動く）。
+            httpGet:
+              path: /health
+              port: http
+            timeoutSeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+      volumes:
+        - name: kubeconfig
+          configMap:
+            name: baton-kubeconfig
+        # 2 pod で共有するため RWX（RWO の RBD は同時マウントできない）。
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: baton-workspace
+---
+# pod 内の kubectl 用。ServiceAccount のトークンを tokenFile で読む。
+# baton は `kubectl --context prod ...` を呼ぶので、context 名を prod にしておく。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: baton-kubeconfig
+  namespace: kigawa-net-opencode
+data:
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: prod
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    users:
+      - name: baton
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+      - name: prod
+        context:
+          cluster: prod
+          user: baton
+    current-context: prod
+---
+# /home/kigawa/dev（directory の既定値）とアップロードの共有先。
+# /exec・/terminal・ファイル編集はこの PVC 上で動く（main ホストの FS ではない）。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: baton-workspace
+  namespace: kigawa-net-opencode
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: rook-cephfs
+  resources:
+    requests:
+      storage: 2Gi
