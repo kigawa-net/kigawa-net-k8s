@@ -1,0 +1,102 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: rpgcore-pr-preview
+  namespace: argocd
+spec:
+  # OneServerMC/RpgCore の open PR を監視し、PR ごとにプレビュー環境を自動生成する。
+  # PR を close すると Application が削除され、finalizer が namespace の workload を
+  # cleanup する(= 環境の後始末も自動)。
+  #
+  # コールド作成(2026-12-19):
+  #   minecraft Deployment は OneServerMC/infra `overlays/pr` が replicas: 0 で
+  #   描画するので、生成直後は Pod が存在しない。起動は velocity
+  #   (pr-preview-discovery)のプレイヤー接続時 scale-up、停止は 15 分アイドル後の
+  #   scale-down が担う。この方式が #275 で止めた「PR ごとのリソース消費」の
+  #   解決策であり、ApplicationSet 自体は #276 で削除されたものを復活させる。
+  #
+  #   必須の2点(kigawa-net-k8s #59 / #83 の教訓):
+  #     - ignoreDifferences で Deployment `dev-minecraft` の /spec/replicas を差分
+  #       計算から外す(selfHeal が velocity の scale-up を打ち消さない)
+  #     - syncOptions に RespectIgnoreDifferences=true(無いと同期時に desired の
+  #       replicas 0 がそのまま適用され、起動中のサーバーが毎回殺される)
+  #
+  # PR 番号に依存する値(namespace / イメージタグ / パックのホスト / mc-router 名)は
+  # template の kustomize パラメータで指定し、infra の overlays/pr を上書きする。
+  generators:
+    - pullRequest:
+        github:
+          owner: OneServerMC
+          repo: RpgCore
+          appSecretName: rpgcore-pr-github-app
+        requeueAfterSeconds: 60
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  template:
+    metadata:
+      name: 'rpgcore-pr-{{.number}}'
+      namespace: argocd
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: one
+      source:
+        repoURL: https://github.com/OneServerMC/infra.git
+        targetRevision: main
+        path: overlays/pr
+        kustomize:
+          namespace: 'onemc-rpgcore-pr-{{.number}}'
+          # build.yml の pull_request ビルドが push するタグ(pr-<PR番号>)。
+          # imagePullPolicy が Always のので、コールドスタートのたびに
+          # 最新の PR ビルドが引かれる。
+          images:
+            - 'harbor.kigawa.net/private/rpgcore:pr-{{.number}}'
+          # overlays/pr の既定(pack-pr.onemc.world)を PR 番号で上書きする。
+          # ArgoCD は Application 側の patches を kustomization の patches 末尾に
+          # 追加するため、後勝ちになる(util/kustomize/kustomize.go)。
+          patches:
+            - target:
+                kind: Deployment
+                name: minecraft
+              patch: |-
+                - op: replace
+                  path: /spec/template/spec/containers/0/command
+                  value:
+                    - /bin/sh
+                    - -c
+                    - "sed -i -e 's/^level-name=.*/level-name=main/' -e 's|^resource-pack=.*|resource-pack=http://pack-pr-{{.number}}.onemc.world/build.zip|' /server/server.properties; exec java --add-opens=java.base/java.lang=ALL-UNNAMED -Xmx3G -jar paper.jar --nogui"
+            - target:
+                kind: Ingress
+                name: pack
+              patch: |-
+                - op: replace
+                  path: /spec/rules/0/host
+                  value: pack-pr-{{.number}}.onemc.world
+            # mc-router 経由の直接接続(pr-<N>.onemc.world)。autoScaleUp/Down は
+            # overlays/pr が false を付けているのでここでは触らない。
+            - target:
+                kind: Service
+                name: minecraft
+              patch: |-
+                - op: add
+                  path: /metadata/annotations/mc-router.itzg.me~1externalServerName
+                  value: 'pr-{{.number}}.onemc.world'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'onemc-rpgcore-pr-{{.number}}'
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          name: dev-minecraft
+          namespace: 'onemc-rpgcore-pr-{{.number}}'
+          jsonPointers:
+            - /spec/replicas
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ApplyOutOfSyncOnly=true
+          - RespectIgnoreDifferences=true
