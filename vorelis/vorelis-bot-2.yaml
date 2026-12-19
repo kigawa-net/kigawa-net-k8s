@@ -91,9 +91,11 @@ spec:
             - name: spool
               mountPath: /app/spool
           resources:
+            # Guaranteed QoS（requests=limits）で global OOM の victim に選ばれない
+            # （2026-12-19 ノード OOM で bot が巻き添え kill されたため）
             requests:
-              memory: "512Mi"
-              cpu: "200m"
+              memory: "1Gi"
+              cpu: "1"
             limits:
               memory: "1Gi"
               cpu: "1"
