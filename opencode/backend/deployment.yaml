@@ -31,6 +31,10 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        # fsGroup だけだと kubelet がマウントのたびにボリューム全体を
+        # 再帰 chown し、巨大な workspace で pod worker の2分デッドラインを
+        # 超えて workspace のマウントが固まる（2026-12-18 実測）。
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       containers:
@@ -138,6 +142,10 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        # fsGroup だけだと kubelet がマウントのたびにボリューム全体を
+        # 再帰 chown し、巨大な workspace で pod worker の2分デッドラインを
+        # 超えて workspace のマウントが固まる（2026-12-18 実測）。
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       containers:
@@ -229,6 +237,10 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        # fsGroup だけだと kubelet がマウントのたびにボリューム全体を
+        # 再帰 chown し、巨大な workspace で pod worker の2分デッドラインを
+        # 超えて workspace のマウントが固まる（2026-12-18 実測）。
+        fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
       containers:
