@@ -39,7 +39,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-6f9db4ced520768ed9eaac729bb21079eb734aca
+          image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC のサブディレクトリを symlink して渡す
           # (baton が pod を作るときと同じ起動コマンド)。マウントポイントは /proc/mounts で
@@ -150,7 +150,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-6f9db4ced520768ed9eaac729bb21079eb734aca
+          image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC(seed 済み、起動コマンドは symlink を張るだけ)。
           command:
@@ -245,7 +245,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-6f9db4ced520768ed9eaac729bb21079eb734aca
+          image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC(seed 済み)、dev は workspace RBD。
           command:
