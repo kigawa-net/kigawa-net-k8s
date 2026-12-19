@@ -20,7 +20,7 @@ spec:
       containers:
         - name: ai-scheduler
           image: harbor.kigawa.net/library/ai-scheduler:main-0bd431a41b2a7179ce3acb7416d5a4ae35c24bd7
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               protocol: TCP
