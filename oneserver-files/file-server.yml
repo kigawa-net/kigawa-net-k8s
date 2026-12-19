@@ -11,10 +11,14 @@ data:
     # 認証・CORS等はoauth2-proxyが前段で担うため、ここでは
     # GET(ファイル取得)とPUT(ファイル書き込み、親ディレクトリは自動作成)
     # のみを実装する最小限のサーバーとする。
+    import glob
     import http.server
     import os
     import pathlib
     import shutil
+    import stat as stat_mod
+    import tempfile
+    import time
 
     FOLDER = os.environ.get("FOLDER", "/data")
     PORT = int(os.environ.get("PORT", "8080"))
@@ -31,19 +35,30 @@ data:
 
         def do_GET(self):
             target = self._resolve()
-            if target is None or not target.is_file():
+            # statより先にopenして、開いたfdからfstatでサイズを取る。
+            # stat→openの順だと、その間に別スレッドのPUT(os.replace)で
+            # ファイルが差し替わり、Content-Lengthと実際にストリームする
+            # inodeのサイズがずれて転送が壊れる。
+            try:
+                f = open(target, "rb")
+            except OSError:
                 self.send_response(404)
                 self.end_headers()
                 return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(target.stat().st_size))
-            self.end_headers()
-            # f.read()でファイル全体を一度にメモリへ読み込むとOOMKilledする
-            # (実際に2.4GBのワールドアーカイブ配信でコンテナがOOMKilledした)。
-            # shutil.copyfileobjでチャンク単位にストリーミングする。
-            with open(target, "rb") as f:
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+                self.end_headers()
+                # f.read()でファイル全体を一度にメモリへ読み込むとOOMKilledする
+                # (実際に2.4GBのワールドアーカイブ配信でコンテナがOOMKilledした)。
+                # shutil.copyfileobjでチャンク単位にストリーミングする。
                 shutil.copyfileobj(f, self.wfile, length=65536)
+            except (BrokenPipeError, ConnectionResetError):
+                # ダウンローダの切断は日常的なのでトレースバックを出さない。
+                pass
+            finally:
+                f.close()
 
         def do_PUT(self):
             target = self._resolve()
@@ -51,17 +66,74 @@ data:
                 self.send_response(403)
                 self.end_headers()
                 return
+            # Content-Length無しのPUTは受信内容を検証できないため拒否する。
+            # 受け入れると空ファイルで既存ファイルを置き換えかねない。
+            if "Content-Length" not in self.headers:
+                self.send_response(411)
+                self.end_headers()
+                return
             target.parent.mkdir(parents=True, exist_ok=True)
-            remaining = int(self.headers.get("Content-Length", 0))
-            with open(target, "wb") as f:
-                while remaining > 0:
-                    chunk = self.rfile.read(min(65536, remaining))
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    remaining -= len(chunk)
-            self.send_response(201)
-            self.end_headers()
+            # クラッシュ等で残った1日以上前の一時ファイルを掃除する。
+            now = time.time()
+            for stale in glob.glob(str(target.parent / (target.name + ".*.tmp"))):
+                try:
+                    if now - os.path.getmtime(stale) > 86400:
+                        os.unlink(stale)
+                except OSError:
+                    pass
+            # 最終パスへは直接書かない。以前はtargetをopen("wb")していたため、
+            # 2.6GBのworld.tgzのPUT中にGETが来るとtruncateされた不完全な
+            # ファイルを読ませてしまい、world-installerのダウンロード
+            # (5分以上転送してから)が不正gzipで廃棄される実害が出た。
+            # 一時ファイルに書き切ってからos.replaceで原子的に差し替える。
+            # 中断・失敗時も既存ファイルは無傷で、一時ファイルだけを始末する。
+            tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    dir=target.parent,
+                    prefix=target.name + ".",
+                    suffix=".tmp",
+                    delete=False,
+                ) as f:
+                    tmp = pathlib.Path(f.name)
+                    remaining = int(self.headers["Content-Length"])
+                    complete = True
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            # クライアントが中断した。
+                            complete = False
+                            break
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                    if complete:
+                        # NamedTemporaryFileは0600で作るため、置き換え前に
+                        # 従来と同じ読み取り権限を付ける。既存ファイルがあれば
+                        # その権限を引き継ぐ(PVCを直接読む非rootを考慮)。
+                        try:
+                            mode = stat_mod.S_IMODE(os.stat(target).st_mode)
+                        except OSError:
+                            mode = 0o664
+                        os.chmod(tmp, mode)
+                        os.replace(tmp, target)
+                        tmp = None
+                        self.send_response(201)
+                        self.end_headers()
+                    else:
+                        self.send_response(400)
+                        self.end_headers()
+            except (BrokenPipeError, ConnectionResetError):
+                # 応答を返そうとしてもクライアントはもういない。
+                pass
+            except OSError:
+                try:
+                    self.send_response(500)
+                    self.end_headers()
+                except OSError:
+                    pass
+            finally:
+                if tmp is not None:
+                    tmp.unlink(missing_ok=True)
 
         def log_message(self, fmt, *args):
             print("%s - %s" % (self.address_string(), fmt % args), flush=True)
