@@ -144,11 +144,6 @@ spec:
               value: "5000"
             - name: FORTIS_RAFT_REQUEST_TIMEOUT_MS
               value: "5000"
-            # Raft イベントの詳細ログ（vote / appendEntries など）。
-            # フォロワーの NOT_LEADER に leaderHint が付かない障害（2026-12-16〜）の
-            # 切り分け用。一時的に有効。解決後に外す（ログは出力分だけ増える）。
-            - name: FORTIS_RAFT_LOG
-              value: "true"
           livenessProbe:
             httpGet:
               path: /health
