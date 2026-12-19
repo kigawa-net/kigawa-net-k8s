@@ -9,6 +9,10 @@
 #   (upload コンテナ。Ceph 本体と RGW は同じ Ceph だが、PVC 誤削除からの復旧用)。
 #   RGW 側は 90 日 expire の lifecycle（fortis-expire-90d）を設定済み。
 #   PVC 側は従来通り直近 7 世代。
+# - 同じダンプをクラスタ外の Cloudflare R2（fortis-backup バケット）へも複製する。
+#   in-cluster RGW は同一 Ceph のためサイト障害に弱く、R2 が本物のオフサイトになる。
+#   資格情報は Secret fortis-r2（Terraform 発行→BWS。ローテーションは
+#   infra/scripts/r2-token-sync.sh fortis_backup --bws）。R2 失敗で Job は失敗する。
 # - ダンプ後の検査は CLI が行う(書き出したものを読み直して形式・件数・完了マーカーを検証)。
 #   どれか失敗したら Job を失敗させ、ファイルは残さない。
 # - 資格情報は Secret fortis-backup-client-tls(クライアント証明書。SAN fortis://client/recl。
@@ -202,6 +206,12 @@ spec:
                   key="fortis/${day}/${base}"
                   aws --endpoint-url "$S3_ENDPOINT" s3 cp "$latest" "s3://$S3_BUCKET/$key"
                   echo "uploaded s3://$S3_BUCKET/$key"
+                  # クラスタ外(R2)へも複製。同じ AWS_* 環境変数を使い回すため、
+                  # コマンド前に R2 側の資格情報を prefix で上書きする。
+                  AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+                  AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+                    aws --endpoint-url "$R2_ENDPOINT" s3 cp "$latest" "s3://$R2_BUCKET/$key"
+                  echo "uploaded r2://$R2_BUCKET/$key"
               env:
                 - name: S3_ENDPOINT
                   valueFrom: { secretKeyRef: { name: fortis-s3, key: endpoint } }
@@ -213,6 +223,14 @@ spec:
                   valueFrom: { secretKeyRef: { name: fortis-s3, key: secret-key } }
                 - name: AWS_DEFAULT_REGION
                   value: us-east-1
+                - name: R2_ENDPOINT
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: endpoint } }
+                - name: R2_BUCKET
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: bucket } }
+                - name: R2_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: access-key } }
+                - name: R2_SECRET_ACCESS_KEY
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: secret-key } }
                 - name: HOME
                   value: /tmp
               volumeMounts:
