@@ -21,7 +21,11 @@ spec:
   #     - syncOptions に RespectIgnoreDifferences=true(無いと同期時に desired の
   #       replicas 0 がそのまま適用され、起動中のサーバーが毎回殺される)
   #
-  # PR 番号に依存する値(namespace / イメージタグ / パックのホスト / mc-router 名)は
+  # 接続は velocity 経由のみ: dev.onemc.world に接続して /server pr-<N> で移動する。
+  # mc-router への直接登録(externalServerName)は付けない(経路を1本に絞るため、
+  # #201 当時の方針に戻す)。mc-router の auto-scale 無効化は overlays/pr 側。
+  #
+  # PR 番号に依存する値(namespace / イメージタグ / パックのホスト)は
   # template の kustomize パラメータで指定し、infra の overlays/pr を上書きする。
   generators:
     - pullRequest:
@@ -73,15 +77,6 @@ spec:
                 - op: replace
                   path: /spec/rules/0/host
                   value: pack-pr-{{.number}}.onemc.world
-            # mc-router 経由の直接接続(pr-<N>.onemc.world)。autoScaleUp/Down は
-            # overlays/pr が false を付けているのでここでは触らない。
-            - target:
-                kind: Service
-                name: minecraft
-              patch: |-
-                - op: add
-                  path: /metadata/annotations/mc-router.itzg.me~1externalServerName
-                  value: 'pr-{{.number}}.onemc.world'
       destination:
         server: https://kubernetes.default.svc
         namespace: 'onemc-rpgcore-pr-{{.number}}'
