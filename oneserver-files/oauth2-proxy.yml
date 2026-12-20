@@ -90,6 +90,12 @@ spec:
           ports:
             - containerPort: 4180
               name: http
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 4180
+            initialDelaySeconds: 5
+            periodSeconds: 10
           resources:
             requests:
               cpu: 10m

@@ -30,6 +30,12 @@ spec:
           ports:
             - name: metrics
               containerPort: 9101
+          # metrics は httpGet だと401 を返すため疎通のみ tcp で見る
+          readinessProbe:
+            tcpSocket:
+              port: 9101
+            initialDelaySeconds: 5
+            periodSeconds: 10
           envFrom:
             - configMapRef:
                 name: vorelis-config
