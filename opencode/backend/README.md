@@ -1,30 +1,35 @@
-# opencode-backend: pod版 OpenCode backend (切替運用)
-#
-# 構成: main の opencode-main.service (`opencode serve --service`) と同じものを
-# pod で動かす。state は main と共有 (NFS)、作業場は main の /home/kigawa/dev
-# をマウント + 専用 PVC (/scratch) の両方。SQLite 共有のため同時起動は禁止。
-# service.json は書き換えない (opencode は自分のファイルの変更を検知して exit 0 する)。
-# service.json の url は http://0.0.0.0:8080 になるので、baton 側で
-# OPENCODE_URL=http://192.168.1.105:30080 を設定して url だけ上書きする
-# (パスワードは service.json から毎リクエスト読む。要 baton 19493fe 以降)。
+# opencode-backend: プロジェクト別 OpenCode pod
 
-## 前提 (初回のみ。IaC で適用)
+2026-12-20 に main pod（default の `opencode-backend` Deployment / Service NodePort 30080 /
+PVC 3 本）は **main pod 段階的廃止（Phase 1〜5）** で削除した。現在はプロジェクト別 pod
+（`opencode-backend-<名前>`、baton が作る pod と ArgoCD 管理の `-baton` / `-infra`）だけを
+運用する。履歴の正本は main ホストの `~/.local/share/opencode/opencode.db`（opencode 2.5.1）。
 
-```bash
-# kigawa-net/infra リポジトリの hardware/main が NFS サーバを管理する。
-# 手作業の sudo は不要。
-cd /home/kigawa/dev/kigawa-net/infra
-./hardware/run.sh main plan    # BWS_ACCESS_TOKEN が必要
-./hardware/run.sh main apply
-```
+## main pod 廃止の記録（2026-12-18〜20、Phase 1〜5）
 
-適用内容: nfs-kernel-server 導入、/etc/exports に管理ブロック (4 行、
-prod LAN 192.168.1.0/24 に rw)、ufw で 2049/tcp 許可 (有効なときのみ)、
-nfs-server + docker 有効化。詳細は `hardware/modules/nfs-server/`。
-kubectl --context prod -n develop get secret harbor-registry -o yaml \
-  | sed 's/namespace: develop/namespace: kigawa-net-opencode/' \
-  | kubectl --context prod apply -f -
-```
+- baton 側: pod の image 追従先を `pod_base_image()` に分離し main pod 非依存に
+  （v0.10.405 → v0.10.475。解決順は `BATON_POD_IMAGE` / baton.json `pod.image` >
+  複製元既定 pod（`POD_REF_DEFAULT`、CI がタグ更新））。
+- k8s 側: `replicas: 0`（f904f70）→ Deployment / Service(30080) 削除（b038d81）→
+  PVC 3 本（data / scratch / workspace、計 80Gi）削除（b1ebe61）。
+  ただし `opencode-backend-baton` / `-infra` と各 PVC、ServiceAccount `opencode-backend`
+  （rbac.yaml、全 pod が使用）は不変。
+- 履歴移行: pod DB がホスト DB の完全な上位集合（session_v2 429/429 件包含・行数劣位ゼロ、
+  ホスト側は 2026-12-12 20:45 で凍結）と判明したため、**置き換えで統合**（union マージ不要）。
+  opencode バイナリは 2.3.0 → 2.5.1（pod イメージと同版。旧版は
+  `~/.opencode/bin/opencode.bak-v2.3.0-20261218`）。`snapshot/`（2.1G）と `shell/` も
+  ホスト `~/.local/share/opencode/` へ移行し件数照合で検証。
+  移行前バックアップ: `opencode.db.bak-20261218` / `snapshot.bak-20261220` /
+  `backends.json.bak-20261218` / `opencode-pod.conf.bak-20261218`。
+- ホスト側の接続構成: baton の `backends.json` の `main` は url なし（`read_service()` で
+  `service.json` → opencode-main.service:49374）。`opencode.kigawa.net` は
+  oauth2-proxy → ホスト 4096（auth-proxy.mjs）→ orchestrator:4097。両インスタンスは同一の
+  `opencode.db` を共有（同ホスト SQLite 共有は安全。旧 NFS 越しの共有が破損原因だった）。
+- 戻し方: git 履歴の f904f70 前から該当ファイルを復元して apply。PVC の中身は戻らない
+  （正本はホスト側。履歴はホストの `opencode.db.bak-20261218` にもある）。
+- 削除済みの付随リソース: `novnc.yaml`（Service `opencode-novnc` + Ingress
+  `novnc.kigawa.net`。main pod 専用で endpoint 無し・現イメージは novnc 系を含まないため
+  12-16 の NFS-free 化以降機能不全だった）。
 
 ## ビルド & push (CI が行う。手作業不要)
 
@@ -37,69 +42,22 @@ opencode 本体の版固定は `opencode/backend/Dockerfile` の `ARG OPENCODE_V
 
 ```bash
 # forgejo が source of truth (github は片方向 mirror。github への push 禁止)
+git -C /home/kigawa/dev/kigawa-net/kigawa-net-k8s push forgejo <branch>:main
+# ArgoCD 同期 (kigawa-net-opencode アプリが opencode/ を recurse 同期)
 ```
 
 `hardware/main` の apply は infra リポジトリの CI が行う (手作業の sudo 不要)。
-git -C /home/kigawa/dev/kigawa-net/kigawa-net-k8s-wt-opencode-backend push forgejo wt/opencode-backend-pod:main
-# ArgoCD 同期 or 手動適用:
-kubectl --context prod apply -f opencode/backend/pvc-scratch.yaml
-kubectl --context prod apply -f opencode/backend/service.yaml
-kubectl --context prod apply -f opencode/backend/deployment.yaml
-```
-
-## 切替手順 (pod backend を使うとき)
-
-```bash
-# 1. main の backend を止める (同時起動禁止: SQLite 破損防止)
-systemctl --user stop opencode-main
-
-# 2. pod を起動
-kubectl --context prod -n kigawa-net-opencode scale deploy/opencode-backend --replicas=1
-
-# 3. NodePort 経由で応答することを確認 (service.json の url は 0.0.0.0:8080 のままで正常)
-curl -s -m 5 http://192.168.1.105:30080/api/info -u opencode:$(python3 -c "import json;print(json.load(open('/home/kigawa/.local/state/opencode/service.json'))['password'])") | head -c 200; echo
-
-# 4. baton.service に Environment=OPENCODE_URL=http://192.168.1.105:30080 を設定して再起動。動作確認:
-curl -s -m 5 http://192.168.1.242:8788/api/sessions -H "Authorization: Bearer <baton-token>" | head -c 200; echo
-```
-
-## 戻し方 (main backend に戻すとき)
-
-```bash
-kubectl --context prod -n kigawa-net-opencode scale deploy/opencode-backend --replicas=0
-systemctl --user start opencode-main
-# baton.service の OPENCODE_URL を外して再起動する (main 版の service.json url は 127.0.0.1:49374)
-```
-
-## 注意
-
-- 切替運用のみ。同時起動は opencode.db (SQLite, 1.1G) 破損の恐れあり。
-- pod の pid は service.json に書かれるが main 上に存在しないため、
-  baton の `opencode_server_pid()` は None を返す。セッション一覧の
-  実行中ヒューリスティクス表示のみ劣化し、リクエスト中継に影響なし。
-- `server.password` (opencode.json) は無視される (実測)。認証は毎起動
-  ランダム生成される service.json の password のみ。
-
-## 履歴(SQLite)の置き場所: Ceph RBD
-
-default pod(`opencode-backend`)の履歴(`opencode.db`)は、専用の Ceph RBD(`pvc-data.yaml` の `opencode-backend-data`、RWO)に置く。
-
-- 理由: SQLite を NFS 越しに main と共有すると破損した(2026-12-12 と 12-13 に `database disk image is malformed`)。WAL の共有メモリは、複数のホストから、NFS 越しには安全に使えない。
-- `XDG_DATA_HOME=/data/opencode` で、データ(`opencode.db` と `auth.json`)をそこに向ける。NFS の share は `/nfs/share` に読み取り専用でマウントし、`auth.json` を、無いときだけコピーする。
-- RWO なので `strategy: Recreate` のまま。
-- **初回の切替**: PVC は空で始まる。履歴を引き継ぐときは、pod を 0 にして、main 側の opencode を全部止めてから、`opencode.db` を PVC にコピーする(`PRAGMA wal_checkpoint(TRUNCATE)` 後、または `-wal` / `-shm` も一緒に)。
-- main の opencode(`opencode-main.service`)と pod の同時起動は、引き続き禁止(別の DB になるので、履歴が分かれる)。
 
 ## プロジェクト別 pod
 
 `deployment.yaml` / `service.yaml` に、プロジェクトごとの pod(例: `opencode-backend-baton`、NodePort 30081)を追加する。
 
-- 履歴(SQLite)は default と分け、pod ごとの専用の Ceph RBD(`pvc-data-pods.yaml` の `opencode-backend-<name>-data`、RWO)に置く。`XDG_DATA_HOME=/data/opencode` に向ける。`XDG_STATE_HOME` は、既存の NFS export の中の `pods/<name>` のまま。
-- 新しい pod を足すときは、`pvc-data-pods.yaml` に PVC を足す(NFS に SQLite を置かない)。既存の履歴を引き継ぐときは、pod を 0 にして、`/nfs/share/pods/<name>/` の中身を、PVC にコピーする。
-- `auth.json` は起動時に default のものを、無いときだけコピーする。設定(`~/.config/opencode`)と `dev` は共有。
+- 履歴(SQLite)は pod ごとの専用の Ceph RBD(`pvc-data-pods.yaml` の `opencode-backend-<name>-data`、RWO)に置く。`XDG_DATA_HOME=/data/opencode` に向ける。`XDG_STATE_HOME` は pod ごとのサブディレクトリ。
+- 新しい pod を足すときは、`pvc-data-pods.yaml` に PVC を足す。既存の履歴を引き継ぐときは、pod を 0 にして、元の `opencode.db` を PVC にコピーする。
+- `auth.json` は起動時に seed 済みのものを使う。設定(`~/.config/opencode`)と `dev` は pod ごと。
 - イメージタグは、CI が `deployment.yaml` の全 Deployment を同時に更新する(`yamlPath` が `select(.kind == "Deployment")`)。
-- 接続: baton の `~/.config/baton/backends.json` に、`url: http://192.168.1.105:30081`、`password_file: /home/kigawa/.local/state/opencode/pods/<name>/opencode/service.json`、`directories` を書く(baton の README 参照)。
-- 追加するときは、Deployment と Service をコピーして、名前・`pods/<name>`・NodePort を変える。
+- 接続: baton の `backends.json` に、`url: http://192.168.1.242:<NodePort>`、`password_file: /home/kigawa/.local/state/opencode/pods/<name>/opencode/pod.password`、`directories` を書く(baton の README 参照)。
+- 追加するときは、Deployment と Service をコピーして、名前・`pods/<name>`・NodePort を変える。baton の GUI（設定 → ポッド）から作成するとこの一式と backends.json 登録が自動で済む。
 
 ## イメージへ焼き込むツール（pod の NFS 廃止に伴う）
 
