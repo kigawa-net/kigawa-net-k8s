@@ -308,8 +308,7 @@ spec:
     namespace: kigawa-net-nextcloud
 
   ignoreDifferences:
-    - group: ""
-      kind: Secret
+    - kind: Secret
       name: nextcloud-db
       jsonPointers:
         - /data
