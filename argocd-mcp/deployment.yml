@@ -16,7 +16,7 @@ spec:
       serviceAccountName: oauth2-proxy
       containers:
         - name: mcp-for-argocd
-          image: ghcr.io/argoproj-labs/mcp-for-argocd:latest
+          image: ghcr.io/argoproj-labs/mcp-for-argocd@sha256:5c77b8a15074a468fc427fb63dddfab0b395c5ddc006e935b9fd359d49abca7e
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
