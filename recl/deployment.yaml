@@ -40,7 +40,7 @@ spec:
       # after the migration was verified (2026-12-08).
       containers:
         - name: recl
-          image: harbor.kigawa.net/library/recl:48b518e55a9808858d429f54f636bf290fcfbd82
+          image: harbor.kigawa.net/library/recl:f7ed484de07f9ef8bff71f3bd708f029c3cac4f6
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
