@@ -29,7 +29,7 @@ spec:
       containers:
         - name: el-6
           image: harbor.kigawa.net/private/el-6:main-fcc61232d928726b8c7c7f33678c5207cdee17c6
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
               protocol: TCP

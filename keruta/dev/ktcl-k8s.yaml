@@ -21,7 +21,7 @@ spec:
       containers:
         - name: ktcl-k8s
           image: harbor.kigawa.net/library/ktcl-k8s:develop-8ab98cdc3fc9029cafb3b0da14b1f5622f8b7925
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               protocol: TCP

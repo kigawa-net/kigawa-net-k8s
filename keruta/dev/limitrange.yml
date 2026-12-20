@@ -1,0 +1,15 @@
+---
+# dev/stg パイロット: コンテナの memory 上限の既定値(kigawa-net/infra#669)。
+# 2026-12-09 worker3 停止は、limits 無し Pod の積み上げによる commit 超過が原因。
+# requests の既定値は付けない(スケジューリングに影響させない)。
+# 上限のみ 1Gi(現状最大 462Mi の 2 倍超)。既存 Pod には影響しない(Admission 時適用)。
+# パイロット対象: kivra/dev, codingcraft/dev, keruta/dev(fomage は調査中のため除外)。
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-mem-limit
+spec:
+  limits:
+    - default:
+        memory: 1Gi
+      type: Container
