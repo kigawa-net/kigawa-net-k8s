@@ -16,7 +16,7 @@ spec:
       serviceAccountName: oauth2-proxy
       initContainers:
         - name: init-secret
-          image: bitnami/kubectl:latest
+          image: bitnami/kubectl@sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
           command:
             - /bin/bash
             - -c
@@ -89,7 +89,7 @@ spec:
               echo "Secret created successfully"
       containers:
         - name: oauth2-proxy
-          image: quay.io/oauth2-proxy/oauth2-proxy:latest
+          image: quay.io/oauth2-proxy/oauth2-proxy@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
           args:
             - --provider=oidc
             - --oidc-issuer-url=https://user.kigawa.net/realms/manage
