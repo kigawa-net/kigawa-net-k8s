@@ -40,7 +40,7 @@ spec:
       # after the migration was verified (2026-12-08).
       containers:
         - name: recl
-          image: harbor.kigawa.net/library/recl:c4a2a18055bcd4599d02e90cd3ea3a90371551d1
+          image: harbor.kigawa.net/library/recl:6f69b1a2fcb9faab46eca022e03d469fa7f69b62
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -60,6 +60,10 @@ spec:
               value: "oidc"
             - name: RECL_OIDC_ISSUER
               value: "https://user.kigawa.net/realms/kigawa-net"
+            # MCP 2025-11-25 仕様の MUST: トークンの audience を検証する。
+            # Keycloak 側の realm デフォルトクライアントスコープ recl:audience が aud=recl を付与する。
+            - name: RECL_OIDC_AUDIENCE
+              value: "recl"
             - name: RECL_MCP_TENANT_ID
               value: "kigawa-net"
             - name: RECL_PUBLIC_URL
@@ -70,37 +74,49 @@ spec:
               value: "fortis-remote"
             - name: RECL_FORTIS_NODES
               value: "fortis-ha-0=fortis-ha-0.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443,fortis-ha-1=fortis-ha-1.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443,fortis-ha-2=fortis-ha-2.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443"
-            # 初期接続ノード。フォロワーの NOT_LEADER に leaderHint が付かない期間があり
-            # （2026-12-16〜、fortis 側調査中）、ヒント無しだと recl が諦めて
-            # storage_unavailable になるため、現リーダーを初期接続にする。
-            # リーダーが移ったらこの値も更新する（恒久対応は fortis/recl 側）。
+            # 初期接続ノード（任意でよい）。かつてフォロワーの Scan NOT_LEADER に
+            # leaderHint が付かず storage_unavailable が続いたが、fortis 側の修正
+            #（ca095a7: Scan も Error+leaderHint で返す）でヒント追従が効くため、
+            # リーダーが誰でも初期接続ノードの値を更新する必要はなくなった。
             - name: RECL_FORTIS_NODE_ID
-              value: "fortis-ha-2"
+              value: "fortis-ha-0"
             - name: RECL_FORTIS_CA
               value: "/etc/fortis-client/ca.crt"
             - name: RECL_FORTIS_CLIENT_CERT
               value: "/etc/fortis-client/tls.crt"
             - name: RECL_FORTIS_CLIENT_KEY
               value: "/etc/fortis-client/tls.key"
+          # /health は応答のみの軽い実装なのに、2026-12-19/20 に probe が
+          # 「context deadline exceeded」で落ちて liveness により16回再起動した。
+          # 既定の timeoutSeconds=1 は、main ノードの高負荷(load 30)や GC ポーズに
+          # 耐えられないため、3 秒に延ばし、liveness は5回連続失敗まで待つ
+          # (=連続75秒応答が無い場合のみ殺す)。readiness も同じく3秒。
           livenessProbe:
             httpGet:
               path: /health
               port: http
             initialDelaySeconds: 10
             periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 5
           readinessProbe:
             httpGet:
               path: /health
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 3
+          # 2026-12-19 に main 上で OOMKilled(512Mi)を経験済み。limit を 1Gi に
+          # 上げ、request も 256Mi にして oom_score_adj = 1000*(1-request/limit)
+          # が 750 のまま変わらないようにする。CPU limit は予約でないので
+          # ノード高負荷時にバーストできるよう 500m -> 1000m。
           resources:
             requests:
-              cpu: 50m
-              memory: 128Mi
+              cpu: 100m
+              memory: 256Mi
             limits:
-              cpu: 500m
-              memory: 512Mi
+              cpu: 1000m
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -16,11 +16,19 @@ spec:
       serviceAccountName: oauth2-proxy
       containers:
         - name: mcp-for-argocd
-          image: ghcr.io/argoproj-labs/mcp-for-argocd:latest
+          image: ghcr.io/argoproj-labs/mcp-for-argocd@sha256:5c77b8a15074a468fc427fb63dddfab0b395c5ddc006e935b9fd359d49abca7e
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
               name: http
+          # v0.9.0(GHSA-rp45-5x3v-48mr)以降、既定の bind が 127.0.0.1 に変更され、
+          # Service 経由(oauth2-proxy の upstream)から到達できなくなっていた。
+          # 認証は前置の oauth2-proxy(OIDC)が担う構成なので upstream ドキュメントの
+          # 推奨どおり --allow-unauthenticated を付けて bind を広げる。
+          # 到達元は NetworkPolicy(mcp-for-argocd-allow-oauth2-proxy)で oauth2-proxy pod に限定する。
+          args:
+            - http
+            - --allow-unauthenticated
           env:
             - name: ARGOCD_BASE_URL
               value: https://argocd-server.argocd.svc.cluster.local
@@ -31,6 +39,20 @@ spec:
                   key: token
             - name: NODE_TLS_REJECT_UNAUTHORIZED
               value: "0"
+            - name: MCP_BIND_ADDRESS
+              value: "0.0.0.0"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 30
           resources:
             requests:
               cpu: 10m

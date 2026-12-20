@@ -20,11 +20,17 @@ spec:
       containers:
         - name: ai-scheduler
           image: harbor.kigawa.net/library/ai-scheduler:main-0bd431a41b2a7179ce3acb7416d5a4ae35c24bd7
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               protocol: TCP
               name: http
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
           env:
             - name: AISCHEDULER_DB_JDBC_URL
               value: "jdbc:mariadb://ai-scheduler-db:3306/ai_scheduler"

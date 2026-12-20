@@ -20,7 +20,7 @@ spec:
       containers:
         - name: ktse
           image: harbor.kigawa.net/library/ktse:develop-5544f21458a80eceeeaca3db4b18f619882f8796
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               protocol: TCP

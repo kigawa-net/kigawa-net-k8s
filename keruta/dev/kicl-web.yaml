@@ -20,7 +20,7 @@ spec:
       containers:
         - name: kicl-web
           image: harbor.kigawa.net/private/kicl-web:460/merge-57195ed64e04cd13079a7ba277dea02fc7c88231
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
               protocol: TCP

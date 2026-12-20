@@ -25,10 +25,11 @@ spec:
   # こちらを向いている（readiness はリーダーのみ 200）。
   #
   # ロールアウトの注意: readiness がリーダーのみ 200 のため、RollingUpdate は新しい Pod が
-  # Ready にならず止まる。テンプレート変更時は Pod を手動で作り直す（1 台ずつ消し、
-  # quorum 2/3 を保つ。データは Pod 別 PVC に残る）。
+  # Ready にならず止まる（しかも StatefulSet は最上位 ordinal から当たるのでリーダーが
+  # 最初に再作成される）。テンプレート変更時は OnDelete で Pod を手動で作り直す
+  # （フォロワーから 1 台ずつ。quorum 2/3 を保つ。データは Pod 別 PVC に残る）。
   updateStrategy:
-    type: RollingUpdate
+    type: OnDelete
   # Parallel が必須: OrderedReady だと fortis-ha-0 が Ready になるまで 1・2 を作らず、
   # 1 台では quorum（2/3）が組めずリーダー不在→誰も Ready にならないデッドロック。
   podManagementPolicy: Parallel
@@ -41,6 +42,18 @@ spec:
         app: fortis-ha
         app.kubernetes.io/name: fortis-ha
     spec:
+      # 3 voter は必ず別ノードに置く。affinity が無いとスケジューラが同じノードへ
+      # 寄せて quorum が単一ノードに依存してしまう（2026-12-19 調査で発見）。
+      # 1 台がノード障害や OOM で落ちても quorum 2/3 を保てるようにする。
+      # topologySpreadConstraints ではなく anti-affinity を使うのは、
+      # 「同じラベルの Pod を 1 ノードに 1 つまで」という意図がそのまま書けるため。
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: fortis-ha
+              topologyKey: kubernetes.io/hostname
       securityContext:
         fsGroup: 10001
         fsGroupChangePolicy: OnRootMismatch
@@ -161,10 +174,17 @@ spec:
           resources:
             requests:
               cpu: 200m
-              memory: 128Mi
+              # JVM は limit の 25% を heap 上限にするので、limit 1Gi で heap 256Mi。
+              # request も 128Mi→256Mi にして、oom_score_adj = 1000*(1-request/limit)
+              # が 750 のまま変わらないようにする（limit だけ上げると 875 になり、
+              # ノード OOM 時に選びやすい被害者になる）。
+              memory: 256Mi
             limits:
               cpu: 2000m
-              memory: 512Mi
+              # 2026-12-19、fortis-ha-2 が 512Mi で OOMKilled（pod 作成から 46 分で
+              # 10 回再起動）。定常 RSS は 125Mi 程度だが、起動時と GC 待ちの
+              # スパイクに耐える余裕を取る。
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

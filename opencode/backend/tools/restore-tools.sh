@@ -125,6 +125,24 @@ for _g in "$LOCAL/gh" /usr/bin/gh /usr/local/bin/gh; do
   if [ -x "$_g" ]; then _ghbin="$_g"; break; fi
 done
 if [ -n "$_ghbin" ]; then
+  if [ -L "$HOME/.gitconfig" ]; then
+    # baton が seed する symlink。user の識別情報は baton.json 管理なので
+    # 上書きしない。credential helper が無ければ symlink の先へ足す。
+    # （2026-12-18: pod の起動のたびに [user] を書くと、baton の設定画面で
+    # 変えたコミット識別情報が次の起動で元に戻ってしまうため。）
+    _gt=$(readlink -f "$HOME/.gitconfig" 2>/dev/null || true)
+    if [ -n "$_gt" ] && ! grep -qs "auth git-credential" "$_gt"; then
+      cat >> "$_gt" <<EOF
+[credential "https://github.com"]
+	helper =
+	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
+EOF
+      echo "gitconfig credential <- $_ghbin (symlink)"
+    fi
+  else
   cat > "$HOME/.gitconfig" <<EOF
 [user]
 	name = kigawa
@@ -137,10 +155,11 @@ if [ -n "$_ghbin" ]; then
 	helper = !GH_CONFIG_DIR=$HOME/.config/opencode/gh $_ghbin auth git-credential
 EOF
   echo "gitconfig <- $_ghbin"
+  fi
 fi
 
 # step（Forgejo の OIDC SSH 証明書用の CA 設定）
-_step=$(pick step || true)
+_step=$(pick step /data/opencode/state/forgejo/step || true)
 if [ -n "$_step" ] && [ -d "$_step" ] && [ ! -d "$HOME/.step/certs" ]; then
   mkdir -p "$HOME/.step" && cp -r "$_step/." "$HOME/.step/" && chmod -R go-rwx "$HOME/.step"
   echo "step config <- $_step"
@@ -158,7 +177,7 @@ if [ -n "$_fstep" ] && [ -d "$_fstep" ]; then
     fi
   done
 fi
-_fssh=$(pick forgejo/ssh || true)
+_fssh=$(pick forgejo/ssh /data/opencode/state/forgejo/ssh || true)
 if [ -n "$_fssh" ] && [ -d "$_fssh" ]; then
   for k in forgejo_step forgejo_step.pub forgejo_step-cert.pub; do
     if [ -s "$_fssh/$k" ]; then cp "$_fssh/$k" "$HOME/.ssh/$k"; fi
@@ -184,6 +203,17 @@ EOF
   pw_home=$(getent passwd "$(id -u)" | cut -d: -f6)
   if [ -n "$pw_home" ] && [ "$pw_home" != "$HOME" ] && [ ! -e "$pw_home/.ssh" ]; then
     ln -s "$HOME/.ssh" "$pw_home/.ssh" 2>/dev/null && echo "ssh dir symlink <- $pw_home/.ssh" || true
+  fi
+  # 証明書は 1 日で切れる。offline token がある限り起動時に無言更新し、
+  # 更新結果を state へ書き戻す（次回起動・他 pod の seed 元として有効に保つ）。
+  _ren=""
+  for _r in "$HOME/.local/bin/forgejo-renew" /opt/oc/bin/forgejo-renew; do
+    [ -x "$_r" ] && _ren="$_r" && break
+  done
+  if [ -n "$_ren" ] && [ -s "$HOME/.step/forgejo-offline-token" ]; then
+    STEP_BIN=$(command -v step || echo "$HOME/.local/bin/step") "$_ren" >/dev/null 2>&1 \
+      || echo "forgejo-renew 失敗（証明書の更新は手動で: forgejo-renew）"
+    cp -f "$HOME/.ssh/forgejo_step" "$HOME/.ssh/forgejo_step-cert.pub" "$_fssh/" 2>/dev/null || true
   fi
   if [ -x "$HOME/.local/bin/forgejo-ssh" ]; then
     git config --global core.sshCommand "$HOME/.local/bin/forgejo-ssh" || true

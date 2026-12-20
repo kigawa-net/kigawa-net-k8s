@@ -276,10 +276,12 @@ spec:
               cpu: 500m
           cronjob:
             schedule: "*/5 * * * *"
+            # Ceph の IO 飽和時(2026-12-19)に600秒で打ち切られ KubeJobFailed になった。
+            # 通常は1秒以内で完走するため、異常時だけ長めに許容してアラートを抑える。
+            activeDeadlineSeconds: 1200
             successfulJobsHistoryLimit: 3
             failedJobsHistoryLimit: 2
             backoffLimit: 1
-            activeDeadlineSeconds: 600
             securityContext:
               runAsUser: 33
               runAsGroup: 33
@@ -306,8 +308,7 @@ spec:
     namespace: kigawa-net-nextcloud
 
   ignoreDifferences:
-    - group: ""
-      kind: Secret
+    - kind: Secret
       name: nextcloud-db
       jsonPointers:
         - /data

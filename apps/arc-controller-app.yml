@@ -15,6 +15,15 @@ spec:
     helm:
       releaseName: arc
 
+  # restartedAt は kubectl rollout restart の痕跡。live にだけ付いていて
+  # git に無いと ArgoCD が sync するたびに消して Deployment を再デプロイ
+  # してしまう(opencode と同様の問題)。
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/template/metadata/annotations/kubectl.kubernetes.io/restartedAt
+
   destination:
     server: https://kubernetes.default.svc
     namespace: arc-systems

@@ -61,11 +61,17 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bot
-          image: harbor.kigawa.net/library/vorelis-bot:a6ad16d6b6761f319ac74658cfbebe73e9e2111e
+          image: harbor.kigawa.net/library/vorelis-bot:d82b2e0b18a8a941c1adf3f8f888adf0a49978a7
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
               containerPort: 9101
+          # metrics は httpGet だと401 を返すため疎通のみ tcp で見る
+          readinessProbe:
+            tcpSocket:
+              port: 9101
+            initialDelaySeconds: 5
+            periodSeconds: 10
           envFrom:
             - configMapRef:
                 name: vorelis-config
@@ -86,9 +92,11 @@ spec:
             - name: spool
               mountPath: /app/spool
           resources:
+            # Guaranteed QoS（requests=limits）で global OOM の victim に選ばれない
+            # （2026-12-19 ノード OOM で bot が巻き添え kill されたため）
             requests:
-              memory: "512Mi"
-              cpu: "200m"
+              memory: "1Gi"
+              cpu: "1"
             limits:
               memory: "1Gi"
               cpu: "1"
