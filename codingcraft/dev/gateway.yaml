@@ -24,6 +24,13 @@ spec:
           protocol: TCP
         - containerPort: 25565
           protocol: TCP
+        # minestom ゲートウェイ。/health が200(実機確認済み)。MC ポートは tcpSocket で代替
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 10
         volumeMounts:
         - name: config
           mountPath: /app/config.json
