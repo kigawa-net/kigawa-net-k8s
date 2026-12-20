@@ -25,6 +25,12 @@ spec:
             - containerPort: 8080
               protocol: TCP
               name: http
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
           env:
             - name: AISCHEDULER_DB_JDBC_URL
               value: "jdbc:mariadb://ai-scheduler-db:3306/ai_scheduler"

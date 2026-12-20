@@ -170,6 +170,12 @@ spec:
           ports:
             - containerPort: 8080
               name: http
+          # / /health /healthz がいずれも404 のため疎通のみ tcp で見る
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
           volumeMounts:
             - name: files
               mountPath: /data

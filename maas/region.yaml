@@ -109,6 +109,12 @@ spec:
           ports:
             - containerPort: 5240
               name: api
+          readinessProbe:
+            httpGet:
+              path: /MAAS/
+              port: 5240
+            initialDelaySeconds: 10
+            periodSeconds: 10
           startupProbe:
             httpGet:
               path: /MAAS/
