@@ -29,12 +29,12 @@ spec:
                 - name: TARGET_NAMESPACES
                   value: |
                     kigawa-net-fortis
+                    kigawa-net-recl
                     kigawa-net-keruta-dev
                     kigawa-net-keruta-main
                     kigawa-net-keruta-stg
                     kigawa-net-lp-main
                     prometheus
-                    kigawa-net-mamoru-main
                     onemc-rpgcore
                     onemc-rpgcore-stg
                     onemc-rpgcore-dev
