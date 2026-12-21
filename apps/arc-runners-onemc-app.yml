@@ -35,7 +35,15 @@ spec:
                         - key: kubernetes.io/hostname
                           operator: NotIn
                           values:
+                            # main はユーザーの作業ノード(Java 開発・/tmp/opencode)。
+                            # CI の Java ビルドが main の load 500 超・メモリ枯渇を
+                            # 起きていたため除外。control-plane も制御系の影響を
+                            # 避けるため除外し、worker1/4/5 のみに限定する。
                             - k8s-worker3
+                            - main
+                            - k8s1
+                            - k8s2
+                            - k8s4
             containers:
               - name: runner
                 image: ghcr.io/actions/actions-runner:2.339.0

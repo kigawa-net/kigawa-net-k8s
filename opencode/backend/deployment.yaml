@@ -43,7 +43,7 @@ spec:
         kubernetes.io/hostname: main
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
+          image: harbor.kigawa.net/private/opencode-backend:main-b1ebe614e5b9574061ed9d899d508f7ee3cce139
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC(seed 済み、起動コマンドは symlink を張るだけ)。
           command:
@@ -141,7 +141,7 @@ spec:
         kubernetes.io/hostname: main
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-0f57e6f4ce72ea97ac4df4c589f05a81c162b0b6
+          image: harbor.kigawa.net/private/opencode-backend:main-b1ebe614e5b9574061ed9d899d508f7ee3cce139
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC(seed 済み)、dev は workspace RBD。
           command:
