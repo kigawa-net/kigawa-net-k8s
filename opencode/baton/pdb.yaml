@@ -1,0 +1,11 @@
+# ノードのドレイン等で 2 pod が同時に止まらないようにする。
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: baton

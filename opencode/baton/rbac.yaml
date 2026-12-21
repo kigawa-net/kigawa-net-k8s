@@ -1,0 +1,42 @@
+# baton が pod の管理（GUI の「接続先」）とターミナル(kubectl exec)に使う権限。
+# 既存の opencode-backend SA は cluster-admin だが、baton は namespace 内だけに絞る。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+rules:
+  # pod の作成・起動/停止・削除（Deployment/Service/PVC の複製と apply）
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Pod 一覧と、ターミナルの kubectl exec
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: baton
+  namespace: kigawa-net-opencode
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: baton
+subjects:
+  - kind: ServiceAccount
+    name: baton
+    namespace: kigawa-net-opencode
