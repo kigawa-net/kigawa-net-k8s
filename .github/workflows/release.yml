@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: '.spec.template.spec.containers[0].image'
+      useAppToken:
+        description: 'マニフェストの push に GIT_TOKEN ではなく OIDC ブローカーの短命トークンを使う。呼び出し側のジョブに id-token: write と、admin-panel の ci_token_policy への登録が要る'
+        required: false
+        type: boolean
+        default: false
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -102,13 +107,29 @@ jobs:
           build-args: ${{ steps.build-args.outputs.args }}
 
       # argo
+      - name: manifest repository name
+        id: manifest-repo
+        if: inputs.manifestFile != '' && inputs.useAppToken
+        run: |
+          echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
+        env:
+          REPO: ${{ inputs.repository }}
+      - name: Mint manifest repo token (OIDC broker)
+        id: app-token
+        if: inputs.manifestFile != '' && inputs.useAppToken
+        uses: kigawa-net/kinfra/.github/actions/kigawa-net-app-token@dev
+        with:
+          owner: ${{ steps.manifest-repo.outputs.owner }}
+          repositories: ${{ steps.manifest-repo.outputs.name }}
+          permissions: '{"contents":"write"}'
       - name: checkout manifest repository
         uses: actions/checkout@v6
         if: inputs.manifestFile != ''
         with:
           repository: ${{ inputs.repository }}
           ref: main
-          token: ${{ secrets.GIT_TOKEN }}
+          token: ${{ steps.app-token.outputs.token || secrets.GIT_TOKEN }}
 
       - name: Update YAML File
         if: inputs.manifestFile != ''
