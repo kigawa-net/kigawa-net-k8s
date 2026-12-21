@@ -8,8 +8,9 @@
 #     step-ca / fomage / mcp-server / open-webui / litellm-ui / keruta / account-console）
 #   - baton-mcp の audience mapper（aud に baton を含める）
 #   - CIMD（Client ID Metadata Document）の client profile `cimd-profile` と
-#     client policy `cimd-policy`（claude.ai / vscode.dev の URL 形 client_id を
-#     認可リクエスト時に metadata 取得で処理する。Keycloak 26.8.3 + --features=cimd）
+#     client policy `cimd-policy`（claude.ai / vscode.dev / chatgpt.com の URL 形
+#     client_id を認可リクエスト時に metadata 取得で処理する。
+#     Keycloak 26.8.3 + --features=cimd）
 #
 # Secret baton-mcp-setup の clients.json には client secret が入るため git には載せない。
 # 再生成（クラスタに既存の Secret から）:
@@ -116,7 +117,7 @@ spec:
                     fi
                   fi
                   # --- 4) CIMD の client profile（冪等: 無いとき作成、違ったら置換。他は触らない） ---
-                  EXPECT_PROF='{"name":"cimd-profile","executors":[{"executor":"client-id-metadata-document","configuration":{"cimd-allow-http-scheme":false,"cimd-allow-permitted-domains":["claude.ai","localhost","127.0.0.1","vscode.dev","code.visualstudio.com"],"cimd-restrict-same-domain":false,"cimd-required-properties":["client_id","redirect_uris"],"cimd-resource-indicator-allow-list":["https://baton.kigawa.net/mcp"],"only-allow-confidential-client":false,"accept-public-client-with-confidential-client-only-grant":true}}]}'
+                  EXPECT_PROF='{"name":"cimd-profile","executors":[{"executor":"client-id-metadata-document","configuration":{"cimd-allow-http-scheme":false,"cimd-allow-permitted-domains":["claude.ai","localhost","127.0.0.1","vscode.dev","code.visualstudio.com","chatgpt.com","openai.com","persistent.oaistatic.com"],"cimd-restrict-same-domain":false,"cimd-required-properties":["client_id","redirect_uris"],"cimd-resource-indicator-allow-list":["https://baton.kigawa.net/mcp"],"only-allow-confidential-client":false,"accept-public-client-with-confidential-client-only-grant":true}}]}'
                   PROFS=$(curl -sk "$KC_URL/admin/realms/$REALM/client-policies/profiles" -H "$AUTH")
                   CUR_PROF=$(printf '%s' "$PROFS" | jq -c --arg n "cimd-profile" '[.profiles[]? | select(.name==$n)][0] // empty')
                   if [ "$CUR_PROF" = "$EXPECT_PROF" ]; then
@@ -130,7 +131,7 @@ spec:
                   fi
 
                   # --- 5) CIMD の client policy（冪等: 同上） ---
-                  EXPECT_POL='{"name":"cimd-policy","enabled":true,"mode":"DEFAULT","conditions":[{"condition":"client-id-uri","configuration":{"client-id-uri-scheme":["https"],"client-id-uri-allow-permitted-domains":["claude.ai","vscode.dev"]}}],"profiles":["cimd-profile"]}'
+                  EXPECT_POL='{"name":"cimd-policy","enabled":true,"mode":"DEFAULT","conditions":[{"condition":"client-id-uri","configuration":{"client-id-uri-scheme":["https"],"client-id-uri-allow-permitted-domains":["claude.ai","vscode.dev","chatgpt.com"]}}],"profiles":["cimd-profile"]}'
                   POLS=$(curl -sk "$KC_URL/admin/realms/$REALM/client-policies/policies" -H "$AUTH")
                   CUR_POL=$(printf '%s' "$POLS" | jq -c --arg n "cimd-policy" '[.policies[]? | select(.name==$n)][0] // empty')
                   if [ "$CUR_POL" = "$EXPECT_POL" ]; then
