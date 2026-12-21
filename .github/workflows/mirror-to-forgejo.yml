@@ -1,0 +1,59 @@
+name: Mirror to Forgejo
+
+# GitHub でマージした変更を Forgejo にも反映する。
+#
+# 背景(Forgejo の PR #272 が指摘した問題):
+#   Forgejo の push mirror(force、1h + on_commit)が GitHub main を上書きする一方、
+#   このリポジトリには GitHub→Forgejo の転送ワークフローが無いため、
+#   **GitHub でマージされた PR は次回ミラーで消える**。
+#   2026-12-19 のミラー同期で #948 / #938 / #927 が GitHub main から消えた。
+#   2026-12-21 にも #955(oneserver-prod の ArgoCD Application 復元)が
+#   マージ直後に main から消え、ArgoCD が Application を prune した。
+#
+# 必要なもの:
+#   リポジトリ secret `FORGEJO_TOKEN` — Forgejo の Settings → Applications で
+#   作るアクセストークン(repository の write 権限)。
+#
+# 使わないもの:
+#   `git push --force`。Forgejo の履歴を書き換え、ミラー経由で ref が
+#   消える事例(PR #272)の原因になる。fast-forward のみで、失敗したら error。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          #履歴全体がないと fast-forward 判定ができない
+          fetch-depth: 0
+
+      - name: Forgejo へ push
+        env:
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${FORGEJO_TOKEN:-}" ]; then
+            echo "::error::リポジトリ secret FORGEJO_TOKEN がありません。Forgejo の Settings → Applications でアクセストークン(repository write)を作り、登録してください。"
+            exit 1
+          fi
+
+          git remote add forgejo \
+            "https://oauth2:${FORGEJO_TOKEN}@git.kigawa.net/kigawa-net/kigawa-net-k8s.git"
+
+          echo "GitHub main : $(git rev-parse --short HEAD)"
+          echo "Forgejo main: $(git ls-remote forgejo refs/heads/main | cut -c1-7)"
+
+          # fast-forward のみ。force は履歴を書き換え、ミラーで ref が
+          # 消える原因になる(Forgejo PR #272 の教訓)。
+          if ! git push forgejo "refs/heads/main:refs/heads/main"; then
+            echo "::error::Forgejo への push に失敗しました(fast-forward ではありません)。Forgejo 側の main と履歴が食い違っています。手動で diff を確認してください。"
+            exit 1
+          fi
+
+          echo "Forgejo の main を更新しました: $(git rev-parse --short HEAD)"
