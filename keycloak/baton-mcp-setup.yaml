@@ -3,14 +3,14 @@
 # 1 時間ごとに以下を冪等に保証する（作成と設定修正のみ。削除は絶対にしない）:
 #   - Trusted Hosts ポリシー: host-sending=false（送信元 IP 検証は Claude 等の
 #     公開 DCR と相性が悪いためオフ）、redirect URI 検証は on、許可ホストは
-#     user.kigawa.net / claude.ai / localhost / 127.0.0.1 / *.kigawa.net
+#     user.kigawa.net / claude.ai / localhost / 127.0.0.1 / *.kigawa.net / grok.com
 #   - クライアント 12 件（opencode / baton / baton-mcp / velink / velink-desktop /
 #     step-ca / fomage / mcp-server / open-webui / litellm-ui / keruta / account-console）
 #   - baton-mcp の audience mapper（aud に baton を含める）
 #   - CIMD（Client ID Metadata Document）の client profile `cimd-profile` と
 #     client policy `cimd-policy`（claude.ai / vscode.dev / chatgpt.com の URL 形
 #     client_id を認可リクエスト時に metadata 取得で処理する。
-#     Keycloak 26.8.3 + --features=cimd）
+#     Keycloak 26.8.3 + --features=cimd。DCR で来る grok.com も trusted-hosts に許可）
 #
 # Secret baton-mcp-setup の clients.json には client secret が入るため git には載せない。
 # 再生成（クラスタに既存の Secret から）:
@@ -71,7 +71,7 @@ spec:
                   # --- 1) 匿名 DCR の Trusted Hosts（host-sending は送信元 IP 検証なので必ず false） ---
                   TRUSTED_ID=$(curl -sk "$KC_URL/admin/realms/$REALM/components" -H "$AUTH" \
                     | jq -r --arg pt "$PT" '[.[] | select(.providerType == $pt and .providerId == "trusted-hosts" and .subType == "anonymous")][0].id // empty')
-                  CFG='{"trusted-hosts":["user.kigawa.net","claude.ai","localhost","127.0.0.1","*.kigawa.net"],"host-sending-registration-request-must-match":["false"],"client-uris-must-match":["true"]}'
+                  CFG='{"trusted-hosts":["user.kigawa.net","claude.ai","localhost","127.0.0.1","*.kigawa.net","grok.com"],"host-sending-registration-request-must-match":["false"],"client-uris-must-match":["true"]}'
                   if [ -z "$TRUSTED_ID" ]; then
                     BODY=$(jq -n --arg realm_id "$REALM" --argjson cfg "$CFG" \
                       '{name:"Trusted Hosts", providerId:"trusted-hosts", providerType:$pt, subType:"anonymous", parent:$realm_id, config:$cfg}' --arg pt "$PT")
@@ -117,7 +117,7 @@ spec:
                     fi
                   fi
                   # --- 4) CIMD の client profile（冪等: 無いとき作成、違ったら置換。他は触らない） ---
-                  EXPECT_PROF='{"name":"cimd-profile","executors":[{"executor":"client-id-metadata-document","configuration":{"cimd-allow-http-scheme":false,"cimd-allow-permitted-domains":["claude.ai","localhost","127.0.0.1","vscode.dev","code.visualstudio.com","chatgpt.com","openai.com","persistent.oaistatic.com"],"cimd-restrict-same-domain":false,"cimd-required-properties":["client_id","redirect_uris"],"cimd-resource-indicator-allow-list":["https://baton.kigawa.net/mcp"],"only-allow-confidential-client":false,"accept-public-client-with-confidential-client-only-grant":true}}]}'
+                  EXPECT_PROF='{"name":"cimd-profile","executors":[{"executor":"client-id-metadata-document","configuration":{"cimd-allow-http-scheme":false,"cimd-allow-permitted-domains":["claude.ai","localhost","127.0.0.1","vscode.dev","code.visualstudio.com","chatgpt.com","openai.com","persistent.oaistatic.com","grok.com"],"cimd-restrict-same-domain":false,"cimd-required-properties":["client_id","redirect_uris"],"cimd-resource-indicator-allow-list":["https://baton.kigawa.net/mcp"],"only-allow-confidential-client":false,"accept-public-client-with-confidential-client-only-grant":true}}]}'
                   PROFS=$(curl -sk "$KC_URL/admin/realms/$REALM/client-policies/profiles" -H "$AUTH")
                   CUR_PROF=$(printf '%s' "$PROFS" | jq -c --arg n "cimd-profile" '[.profiles[]? | select(.name==$n)][0] // empty')
                   if [ "$CUR_PROF" = "$EXPECT_PROF" ]; then
@@ -131,7 +131,7 @@ spec:
                   fi
 
                   # --- 5) CIMD の client policy（冪等: 同上） ---
-                  EXPECT_POL='{"name":"cimd-policy","enabled":true,"mode":"DEFAULT","conditions":[{"condition":"client-id-uri","configuration":{"client-id-uri-scheme":["https"],"client-id-uri-allow-permitted-domains":["claude.ai","vscode.dev","chatgpt.com"]}}],"profiles":["cimd-profile"]}'
+                  EXPECT_POL='{"name":"cimd-policy","enabled":true,"mode":"DEFAULT","conditions":[{"condition":"client-id-uri","configuration":{"client-id-uri-scheme":["https"],"client-id-uri-allow-permitted-domains":["claude.ai","vscode.dev","chatgpt.com","grok.com"]}}],"profiles":["cimd-profile"]}'
                   POLS=$(curl -sk "$KC_URL/admin/realms/$REALM/client-policies/policies" -H "$AUTH")
                   CUR_POL=$(printf '%s' "$POLS" | jq -c --arg n "cimd-policy" '[.policies[]? | select(.name==$n)][0] // empty')
                   if [ "$CUR_POL" = "$EXPECT_POL" ]; then
