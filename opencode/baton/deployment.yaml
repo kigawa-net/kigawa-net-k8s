@@ -46,7 +46,7 @@ spec:
       containers:
         - name: baton
           # CI(.github/workflows/image.yml) が main-<sha> に更新する。初回は latest。
-          image: harbor.kigawa.net/private/baton:main-a73abf34361060ed1e5b297f2cb0fb71ed9c48aa
+          image: harbor.kigawa.net/private/baton:main-48203520fd6fb08672d02df624c59376fdd061ed
           imagePullPolicy: Always
           args:
             # 共有設定の host は pod で bind できないので上書きする。
@@ -88,10 +88,10 @@ spec:
               valueFrom: {secretKeyRef: {name: baton-cache, key: pass}}
             - name: BATON_CACHE_DATABASE
               valueFrom: {secretKeyRef: {name: baton-cache, key: database}}
-            # main バックエンド（default の OpenCode pod）。パスワードは
-            # pod の /data/opencode/state/pod-default.password と同値。
+            # main バックエンド（default pod 廃止後はホストの OpenCode :4096）。
+            # パスワードはホストの ~/.config/opencode/service.json と同値。
             - name: OPENCODE_URL
-              value: http://opencode-backend.kigawa-net-opencode.svc
+              value: http://192.168.1.242:4096
             - name: OPENCODE_PASSWORD
               valueFrom: {secretKeyRef: {name: baton-main-opencode, key: password}}
             # 自動更新はイメージ更新で行う（共有チェックアウトを書き換えない）。
@@ -108,6 +108,12 @@ spec:
               readOnly: true
             - name: workspace
               mountPath: /home/kigawa/dev
+            # /home/kigawa は root 所有で pod 内に書けない。状態（~/.local）と
+            # 設定（~/.config）は emptyDir で pod 側に置く（正は MariaDB）。
+            - name: local-state
+              mountPath: /home/kigawa/.local
+            - name: config-home
+              mountPath: /home/kigawa/.config
           readinessProbe:
             # /health は OpenCode に届かなくても 200 を返す（UI と OIDC は動く）。
             httpGet:
@@ -137,6 +143,10 @@ spec:
         - name: workspace
           persistentVolumeClaim:
             claimName: baton-workspace
+        - name: local-state
+          emptyDir: {}
+        - name: config-home
+          emptyDir: {}
 ---
 # pod 内の kubectl 用。ServiceAccount のトークンを tokenFile で読む。
 # baton は `kubectl --context prod ...` を呼ぶので、context 名を prod にしておく。
