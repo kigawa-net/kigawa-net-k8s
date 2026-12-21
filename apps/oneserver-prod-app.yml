@@ -1,0 +1,39 @@
+# 本番 one鯖 (OneServerMC/infra の one/overlays/prod) を ArgoCD で管理する。
+#
+# 履歴: 2026-11-26 #870 で prune/selfHeal を有効化 → **2026-12-06 に
+# `ops: 本番 oneserver-prod の ArgoCD Application を削除する` で削除**された。
+# 削除から15日経った 2026-12-21 時点で、本番は
+#   - white-list=true なのに whitelist.json が空(誰も入れない)
+#   - ops.json も空(誰も op になれない)
+#   - platform 参照が古い BitwardenSecret(mariadb-bws)を含み、クラスタに
+#     CRD が無いため kubectl apply 自体が失敗する
+# だった。PR (OneServerMC/infra#195) で platform ref を dev/stg と同じ
+# 6f70a03b に揃え、whitelist 37名・op・ENABLE_WHITELIST・
+# sync-mc-users initContainer を入れたので、これで同期できる状態になった。
+#
+# 削除がまだ妥当ならこの PR は閉じてよい(その場合も上記の不具合は
+# 別途手当てが必要)。
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: oneserver-prod
+  namespace: argocd
+spec:
+  project: one
+
+  source:
+    repoURL: https://github.com/OneServerMC/infra.git
+    targetRevision: main
+    path: one/overlays/prod
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: onemc-rpgcore
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
