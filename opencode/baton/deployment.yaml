@@ -46,7 +46,7 @@ spec:
       containers:
         - name: baton
           # CI(.github/workflows/image.yml) が main-<sha> に更新する。初回は latest。
-          image: harbor.kigawa.net/private/baton:main-ca0c8c2b7a342d078bb862dd24d39ae89cf618b0
+          image: harbor.kigawa.net/private/baton:main-b8be14ee598f344ca2bc0a0390c915297c01ba19
           imagePullPolicy: Always
           args:
             # 共有設定の host は pod で bind できないので上書きする。
@@ -127,7 +127,9 @@ spec:
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20
-            failureThreshold: 3
+            timeoutSeconds: 5
+            # 一時的な高負荷で接続を拒否されても、すぐ再起動しない（約 2 分は待つ）。
+            failureThreshold: 6
           resources:
             requests:
               cpu: 20m
