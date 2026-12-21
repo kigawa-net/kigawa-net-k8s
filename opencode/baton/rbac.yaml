@@ -19,10 +19,14 @@ rules:
   - apiGroups: [""]
     resources: ["services", "persistentvolumeclaims"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # Pod 一覧と、ターミナルの kubectl exec
+  # kubectl scale（pod の起動・アイドル停止）は deployments ではなく scale サブリソースを使う
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  # Pod 一覧と、ターミナルの kubectl exec。seed 用の一時 pod（<名前>-seed）の作成・削除もある
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list", "watch", "create", "delete"]
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["create", "get"]
