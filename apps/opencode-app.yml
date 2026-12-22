@@ -28,3 +28,10 @@ spec:
       kind: Deployment
       jsonPointers:
         - /spec/template/metadata/annotations/kubectl.kubernetes.io/restartedAt
+    # プロジェクト別 opencode backend の replicas は baton が需要に応じて
+    # scale する(通常は 0)。git の値を比較すると恒久的に OutOfSync になる。
+    - group: apps
+      kind: Deployment
+      name: opencode-backend-infra
+      jsonPointers:
+        - /spec/replicas
