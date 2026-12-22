@@ -109,13 +109,16 @@ spec:
 # 履歴(SQLite)は、専用の Ceph RBD(opencode-backend-infra-data)に置く(XDG_DATA_HOME=/data/opencode)。
 # 2026-12-16 から NFS を使わない: config/state は data PVC へ seed、dev は workspace RBD。
 # 接続先は baton の ~/.config/baton/backends.json(README 参照)。イメージタグは CI が default と同時に更新する。
+# プロジェクト別 backend の replicas は baton が需要に応じて scale する(通常は 0)。
+# ここは既定値として 0 を書き、apps/opencode-app.yml の ignoreDifferences で
+# replicas の差分は比較しない(baton が 1 にしても OutOfSync にしない)。
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: opencode-backend-infra
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
+  replicas: 0
   strategy:
     type: Recreate
   selector:
