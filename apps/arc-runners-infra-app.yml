@@ -37,8 +37,12 @@ spec:
                           values:
                             # main はユーザーの作業ノード、control-plane は制御系。
                             # CI の Java ビルドが main の load 500 超を起こした
-                            # (2026-12-22)ため除外し、worker1/4/5 のみに限定。
+                            # (2026-12-22)ため除外。最終的に worker4/5 のみに限定する。
                             - k8s-worker3
+                            # k8s-worker1 は 18GiB と小さく、OSD×4 + mon + MDS が同居する
+                            # ストレージノード。runner の burst 上限 (8-16Gi) に達すると
+                            # ノード OOM で OSD/MDS が巻き添えになる(2026-12-20 の main と同型)。
+                            - k8s-worker1
                             - main
                             - k8s1
                             - k8s2
