@@ -19,6 +19,15 @@ spec:
         - name: fomage
           image: harbor.kigawa.net/library/fomage:main-0a4648f7bdfd043f2ff86e32a746424b72de61ad
           imagePullPolicy: IfNotPresent
+          # JVM は -Xmx2g のため memory limit は 3Gi にする。requests/limits が無いと
+          # 暴走時にノードのメモリ/CPU を食い尽くす(2026-12-08 に worker5 が NotReady)。
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 3Gi
           # 既定の startupProbe は 30 秒で打ち切るため、JVM の起動が遅い時に
           # 誤って SIGTERM されないよう猶予を 5 分に広げる。
           startupProbe:
