@@ -26,6 +26,7 @@ spec:
     metadata:
       labels:
         app: opencode-backend-baton
+        opencode-backend: "true"
     spec:
       securityContext:
         runAsUser: 1000
@@ -37,10 +38,16 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
-      # default と同じ理由(2026-12-17 d63151d)。baton pod は 2026-12-18 に worker4
-      # に飛んだ(RBD の異ノード付け替えが毎回の再起動リスクになる)。
-      nodeSelector:
-        kubernetes.io/hostname: main
+      # 2026-12-23: main ノード固定を外し、全 opencode-backend pod でノードに
+      # 分散させる（baton v0.10.508）。各 Deployment は replicas=1 なので、
+      # 共通ラベルを labelSelector にした topologySpreadConstraints で分散する。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              opencode-backend: "true"
       containers:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-b1ebe614e5b9574061ed9d899d508f7ee3cce139
@@ -128,6 +135,7 @@ spec:
     metadata:
       labels:
         app: opencode-backend-infra
+        opencode-backend: "true"
     spec:
       securityContext:
         runAsUser: 1000
@@ -139,9 +147,16 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       imagePullSecrets:
         - name: harbor-registry
-      # default と同じ理由(2026-12-17 d63151d)。
-      nodeSelector:
-        kubernetes.io/hostname: main
+      # 2026-12-23: main ノード固定を外し、全 opencode-backend pod でノードに
+      # 分散させる（baton v0.10.508）。各 Deployment は replicas=1 なので、
+      # 共通ラベルを labelSelector にした topologySpreadConstraints で分散する。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              opencode-backend: "true"
       containers:
         - name: opencode
           image: harbor.kigawa.net/private/opencode-backend:main-b1ebe614e5b9574061ed9d899d508f7ee3cce139
