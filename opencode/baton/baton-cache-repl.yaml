@@ -1,0 +1,132 @@
+# baton の設定・状態の DB（MariaDB）を冗長化する。primary 1 + replica 2（非同期レプリケーション）。
+# primary が落ちると operator が 60 秒後に replica を primary へ昇格する（autoFailover）。
+# 構成は kigawa-net-vorelis の vorelis-db-repl に倣う。
+#
+# 旧 `baton-cache`（単一 replica。手作業で作成）と並べて作る。切り替えの手順は README の
+# 「MariaDB の冗長化」。baton の接続先は Secret `baton-cache` の host（切り替え後は
+# `baton-cache-repl-primary`）で決まる。切り替えるまで、baton はこの DB を使わない。
+#
+# replica を 3 つ別ノードに置く（main ノードも候補）。baton は GET_LOCK で pod 間の
+# リーダーを決めるので、接続は必ず primary の Service（`-primary`）へ向ける。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: baton-cache-repl
+  namespace: kigawa-net-opencode
+  annotations:
+    # DB を ArgoCD の prune・削除で消さない。
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  replicas: 3
+  image: mariadb:11
+  port: 3306
+  # 旧 baton-cache と同じ Secret を使う（パスワードを変えずに、baton の接続先だけ替えられる）。
+  rootPasswordSecretKeyRef:
+    name: baton-cache
+    key: root-pass
+  myCnf: |
+    [mariadb]
+    innodb_flush_log_at_trx_commit=2
+    wait_timeout=600
+    interactive_timeout=600
+  replication:
+    enabled: true
+    gtidStrictMode: true
+    # 非同期。primary が落ちた瞬間の直近の書き込みは replica に届いていないことがある
+    # （baton の設定・状態は再取得・再設定できるものが中心）。
+    semiSyncEnabled: false
+    syncBinlog: 1
+    primary:
+      podIndex: 0
+      autoFailover: true
+      autoFailoverDelay: 60s
+    replica:
+      gtid: CurrentPos
+      connectionRetrySeconds: 10
+      maxLagSeconds: 600
+      syncTimeout: 10s
+      replPasswordSecretKeyRef:
+        name: baton-cache-repl-repl-password
+        key: password
+        generate: true
+  updateStrategy:
+    type: ReplicasFirstPrimaryLast
+    autoUpdateDataPlane: false
+  # 3 台を別ノードに置く（1 ノードが落ちても 2 台残る）。
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["mariadb"]
+              - key: app.kubernetes.io/instance
+                operator: In
+                values: ["baton-cache-repl"]
+          topologyKey: kubernetes.io/hostname
+  podDisruptionBudget:
+    minAvailable: 50%
+  storage:
+    size: 2Gi
+    storageClassName: rook-ceph-rbd-ssd
+    resizeInUseVolumes: true
+    waitForVolumeResize: true
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 200m
+    limits:
+      memory: 1Gi
+      cpu: "1"
+  startupProbe:
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 360
+  livenessProbe:
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 10
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: baton-repl
+  namespace: kigawa-net-opencode
+spec:
+  mariaDbRef:
+    name: baton-cache-repl
+  name: baton
+  characterSet: utf8mb4
+  collate: utf8mb4_unicode_ci
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: baton-repl
+  namespace: kigawa-net-opencode
+spec:
+  mariaDbRef:
+    name: baton-cache-repl
+  name: baton
+  # 旧 baton-cache と同じパスワード（Secret baton-cache の pass）。
+  passwordSecretKeyRef:
+    name: baton-cache
+    key: pass
+  maxUserConnections: 50
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: baton-repl
+  namespace: kigawa-net-opencode
+spec:
+  mariaDbRef:
+    name: baton-cache-repl
+  privileges:
+    - ALL PRIVILEGES
+  database: baton
+  table: "*"
+  username: baton
+  grantOption: false
