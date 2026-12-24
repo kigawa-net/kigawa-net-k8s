@@ -84,3 +84,22 @@ systemctl --user enable --now baton baton-health.timer
 - 利用上限の学習と自動再送の見張りは pod ごとのメモリ。ブラウザは Cookie で
   同じ pod に寄るが、別端末・API クライアントは分かれうる。
 - MariaDB（`baton-cache`）は単一 replica。DB 障害 = 設定・状態も読めなくなる。
+  冗長化は `baton-cache-repl`（下の「MariaDB の冗長化」）。
+
+## MariaDB の冗長化
+
+`baton-cache-repl.yaml` は primary 1 + replica 2（非同期レプリケーション、別ノード、primary 障害時は
+60 秒後に自動で昇格）。旧 `baton-cache`（単一）と並べて作る。マージしただけでは baton は旧 DB のまま。
+
+切り替え（数分の停止が出る。旧 DB は残す＝戻せる）:
+
+1. `kubectl -n kigawa-net-opencode get mariadb baton-cache-repl` が Ready、`-primary` の Service がある。
+2. baton を止める: `kubectl -n kigawa-net-opencode scale deploy/baton --replicas=0`
+3. 旧 DB を dump して、新 primary へ流し込む（baton の DB のみ）。
+4. 件数（`opencode_assets` など）が一致するのを確かめる。
+5. Secret `baton-cache` の `host` を `baton-cache-repl-primary` に替える。
+6. `kubectl -n kigawa-net-opencode scale deploy/baton --replicas=2`、`/health` と leader を確認する。
+7. 戻すとき: Secret の `host` を `baton-cache` に戻して baton を再起動する（旧 DB は残してある）。
+
+注意: `GET_LOCK('baton-leader')` は DB ノードごとのロック。接続は必ず `-primary` へ向ける
+（`-secondary` や、replica 直結では、リーダーが複数になる）。

@@ -28,6 +28,13 @@ spec:
       kind: Deployment
       jsonPointers:
         - /spec/template/metadata/annotations/kubectl.kubernetes.io/restartedAt
+    # baton の DB（冗長化）。フェイルオーバーで primary の podIndex が operator により変わる。
+    - group: k8s.mariadb.com
+      kind: MariaDB
+      name: baton-cache-repl
+      namespace: kigawa-net-opencode
+      jsonPointers:
+        - /spec/replication/primary/podIndex
     # プロジェクト別 opencode backend の replicas は baton が需要に応じて
     # scale する(通常は 0)。git の値を比較すると恒久的に OutOfSync になる。
     - group: apps
