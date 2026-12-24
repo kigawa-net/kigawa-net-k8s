@@ -14929,7 +14929,9 @@ metadata:
     app.kubernetes.io/version: v1.1.0
     app: karmada-operator
 spec:
-  replicas: 1
+  # 2026-12-23: Karmada は未使用 (clusters/works 0件) のため operator も停止中。
+  # 再開するときは replicas を 1 に戻す(Karmada CR から各コンポーネントが再作成される)。
+  replicas: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: karmada-operator
