@@ -5,7 +5,7 @@ metadata:
 spec:
   # PR プレビュー環境(新規 namespace)に velocity forwarding のシークレットを
   # 最短 1 分で届けるため 1 分毎。5 分毎にすると、プレイヤー接続 ->シークレット
-  # 未作成で Pod がマウント失敗する待ちが最长 5 分つき、world 展開(7〜10 分)と
+  # 未作成で Pod がマウント失敗する待ちが最長 5 分つき、world 展開(7〜10 分)と
   # 合わせて velocity のアイドル判定(15 分)に収まらなくなるおそれがある。
   schedule: "*/1 * * * *"
   # worker5のcontainerd詰まりでkigawa-net-secret-provider

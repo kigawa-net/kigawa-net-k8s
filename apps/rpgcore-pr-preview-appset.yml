@@ -51,11 +51,11 @@ spec:
         path: overlays/pr
         kustomize:
           namespace: 'onemc-rpgcore-pr-{{.number}}'
-          # build.yml の pull_request ビルドが push するタグ(pr-<PR番号>)。
-          # imagePullPolicy が Always のので、コールドスタートのたびに
-          # 最新の PR ビルドが引かれる。
+          # build.yml の pull_request ビルドが push するタグ(ci-pr-<PR番号>)。
+          # overlays/pr が imagePullPolicy: Always を設定するので、コールド
+          # スタートのたびに最新の PR ビルドが引かれる。
           images:
-            - 'harbor.kigawa.net/private/rpgcore:pr-{{.number}}'
+            - 'harbor.kigawa.net/private/rpgcore:ci-pr-{{.number}}'
           # overlays/pr の既定(pack-pr.onemc.world)を PR 番号で上書きする。
           # ArgoCD は Application 側の patches を kustomization の patches 末尾に
           # 追加するため、後勝ちになる(util/kustomize/kustomize.go)。
