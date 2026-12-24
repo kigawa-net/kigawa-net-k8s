@@ -1,0 +1,81 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velocity-forwarding-sync-crn
+spec:
+  # PR プレビュー環境(新規 namespace)に velocity forwarding のシークレットを
+  # 最短 1 分で届けるため 1 分毎。5 分毎にすると、プレイヤー接続 ->シークレット
+  # 未作成で Pod がマウント失敗する待ちが最長 5 分つき、world 展開(7〜10 分)と
+  # 合わせて velocity のアイドル判定(15 分)に収まらなくなるおそれがある。
+  schedule: "*/1 * * * *"
+  # worker5のcontainerd詰まりでkigawa-net-secret-provider
+  # namespaceにContainerCreatingのPodが42個蓄積した事故を受けた再発防止策。
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 120
+      activeDeadlineSeconds: 45
+      template:
+        spec:
+          serviceAccountName: sec-sync-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: copy-secret
+              image: bitnami/kubectl:latest
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+
+                  # 常設 dev(onemc-rpgcore-dev)の velocity-forwarding-secret を
+                  # 全 PR 環境へコピーする。
+                  #
+                  # なぜコピーなのか:
+                  #   Velocity(modern forwarding)のシークレットは dev の Velocity と
+                  #   PR 環境の Paper が同じ値でなければならない(違うと転送認証に
+                  #   失敗してプレイヤーが入れない)。ESO の Password generator は
+                  #   namespace ごとに別の乱数を返すのでそのままでは使えない。
+                  #   値を git に置くと平文で履歴に残るため、git 管理外のこの
+                  #   ジョブが運搬する(OneServerMC/infra#189 の review指摘に対応)。
+                  #
+                  # ownerReferences は付かない(作成し直すだけ)。dev 側の Secret は
+                  # dev の ExternalSecret を owner に持つので、そのままだと PR
+                  # namespace に存在しない ExternalSecret を指して GC に消される。
+                  SRC_NS=onemc-rpgcore-dev
+                  SRC=velocity-forwarding-secret
+
+                  DATA=$(kubectl get secret "$SRC" -n "$SRC_NS" \
+                    -o go-template='{{range $k,$v := .data}}{{$k}}{{"="}}{{$v}}{{"\n"}}{{end}}')
+                  if [ -z "$DATA" ]; then
+                    echo "ERROR: $SRC not found in $SRC_NS" >&2
+                    exit 1
+                  fi
+
+                  synced=0
+                  failed=0
+                  for ns in $(kubectl get namespaces -o name \
+                      | sed 's|^namespace/||' \
+                      | grep -E '^onemc-rpgcore-pr-[0-9]+$' || true); do
+                    args=()
+                    while IFS= read -r line; do
+                      [ -z "$line" ] && continue
+                      # 最初の = でしか割らない(base64 の padding = を守る)
+                      key=${line%%=*}
+                      val=${line#*=}
+                      args+=("--from-literal=$key=$(printf '%s' "$val" | base64 -d)")
+                    done <<< "$DATA"
+                    if kubectl create secret generic "$SRC" "${args[@]}" -n "$ns" \
+                        --dry-run=client -o yaml | kubectl apply -f - >/dev/null; then
+                      synced=$((synced + 1))
+                    else
+                      echo "WARN: failed to sync $SRC to $ns" >&2
+                      failed=$((failed + 1))
+                    fi
+                  done
+
+                  echo "$SRC synced to $synced namespace(s), $failed failed at $(date -u +%FT%TZ)"
+                  [ "$failed" -eq 0 ]
