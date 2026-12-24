@@ -17,6 +17,8 @@ metadata:
 spec:
   schedule: "0 3 * * *"
   timeZone: Asia/Tokyo
+  # 2026-12-23: karmada-etcd 停止中のため suspend。
+  suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

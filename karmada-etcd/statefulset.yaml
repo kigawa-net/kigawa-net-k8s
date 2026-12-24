@@ -6,7 +6,9 @@ metadata:
   labels:
     app: karmada-etcd
 spec:
-  replicas: 1
+  # 2026-12-23: Karmada は未使用 (clusters/works 0件) のため停止中。
+  # 再開するときは replicas を 1 に戻す。
+  replicas: 0
   serviceName: karmada-etcd
   podManagementPolicy: Parallel
   selector:
