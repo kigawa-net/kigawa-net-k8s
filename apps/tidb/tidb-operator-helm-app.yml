@@ -18,6 +18,10 @@ spec:
       valuesObject:
         clusterScoped: true
         controllerManager:
+          # 2026-12-25: TiDB クラスタ (tidb-cluster) は pd/tikv/tidb の Pod が既に 0 で未使用のため
+          # operator も停止する。discovery / monitor は operator 停止後に手動で 0 にする。
+          # 再開するときは replicas を 1 に戻して ArgoCD sync。
+          replicas: 0
           resources:
             requests:
               cpu: 100m
