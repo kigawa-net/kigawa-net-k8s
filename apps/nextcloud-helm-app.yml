@@ -280,7 +280,10 @@ spec:
             # 通常は1秒以内で完走するため、異常時だけ長めに許容してアラートを抑える。
             activeDeadlineSeconds: 1200
             successfulJobsHistoryLimit: 3
-            failedJobsHistoryLimit: 2
+            # 2026-12-24: 失敗 Job が残り続けて KubeJobFailed が出続けたため 1 にする。
+            # チャート(nextcloud 9.0.3)の cronjob テンプレートに TTL の項目が無いため、
+            # 次の失敗時に前の失敗 Job が消える運用とする。
+            failedJobsHistoryLimit: 1
             backoffLimit: 1
             securityContext:
               runAsUser: 33
