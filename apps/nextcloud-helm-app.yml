@@ -14,21 +14,6 @@ spec:
     targetRevision: 9.0.3
     helm:
       releaseName: nextcloud
-      # nextcloud-cron は たまに activeDeadlineSeconds(20分) を超えて DeadlineExceeded になり、
-      # チャートに TTL の項目が無いため失敗 Job が残って KubeJobFailed が出続ける。
-      # postRenderer の kustomize patch で Job に TTL(24h) を付けて自動削除する。
-      postRenderer:
-        kustomize:
-          patches:
-            - target:
-                group: batch
-                version: v1
-                kind: CronJob
-                name: nextcloud-cron
-              patch: |-
-                - op: add
-                  path: /spec/jobTemplate/spec/ttlSecondsAfterFinished
-                  value: 86400
       valuesObject:
         image:
           tag: 34.0.6-apache
