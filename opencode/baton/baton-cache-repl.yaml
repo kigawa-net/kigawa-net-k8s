@@ -68,7 +68,9 @@ spec:
   podDisruptionBudget:
     minAvailable: 50%
   storage:
-    size: 2Gi
+    # 2026-12-25: repl-1 が 1.7Gi まで増え KubePersistentVolumeFillingUp が出たため 2Gi → 4Gi。
+    # resizeInUseVolumes: true なので operator が PVC をオンライン拡張する。
+    size: 4Gi
     storageClassName: rook-ceph-rbd-ssd
     resizeInUseVolumes: true
     waitForVolumeResize: true
