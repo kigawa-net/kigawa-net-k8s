@@ -1,9 +1,10 @@
-# haproxy ingress から kivra への直接の経路を許可する(Calico などで NetworkPolicy を強制する前の準備)。
-# kivra-netpol は oauth2-proxy だけを許可しているが、次の 3 つのパスは oauth2-proxy を通らず、haproxy から kivra-svc:8080 に直接届く:
+# ingress (HAProxy Ingress / Istio Gateway) から kivra への直接の経路を許可する。
+# kivra-netpol は oauth2-proxy だけを許可しているが、次の 3 つのパスは oauth2-proxy を通らず、
+# ingress から kivra-svc:8080 に直接届く:
 #   /api/agent/(kivra-agent-ingress)、/mcp と /.well-known/oauth-protected-resource(kivra-mcp-ingress)。
-# NetworkPolicy は加算(許可の和)なので、kivra-netpol は変更しない。現状(CNI が Flannel で強制されない)では何も変わらない。
-# 許可するのは haproxy ingress の Pod(system namespace)の 8080 だけ。この 3 つのパス以外は、ingress の定義にないため haproxy から届かない。
-# 戻すには、このファイルを削除する。
+# NetworkPolicy は加算(許可の和)なので、kivra-netpol は変更しない。
+# 許可するのは system namespace の HAProxy Ingress Pod と Istio Gateway Pod(inuyama) の 8080 だけ。
+# この 3 つのパス以外は、ingress の定義にないため ingress から届かない。
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -22,6 +23,12 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: kubernetes-ingress
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: system
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: inuyama
       ports:
         - protocol: TCP
           port: 8080
