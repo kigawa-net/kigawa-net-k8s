@@ -136,7 +136,9 @@ spec:
               memory: 128Mi
             limits:
               cpu: "2"
-              memory: 1Gi
+              # 使用量は pod が持つ session に比例する。2026-12-25 に 1 台が 1Gi に達して OOMKilled になり、
+              # 再起動後も 1 時間で約 750Mi まで戻った (もう 1 台は 120Mi 程度)。requests は変えず、上限だけ余裕を持たせる。
+              memory: 4Gi
       volumes:
         - name: kubeconfig
           configMap:
