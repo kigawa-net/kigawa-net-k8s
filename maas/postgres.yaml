@@ -39,6 +39,11 @@ spec:
       containers:
         - name: postgres
           image: postgres:14
+          # 接続数の上限を、既定の 100 から引き上げる。Region の Pod が入れ替わる間は旧・新の 2 つが同時に
+          # 繋いで、Region の起動処理と Temporal の接続が重なる。既定の 100 だと `sorry, too many clients already`
+          # になり、Region 自身の情報更新が失敗する(2026-12-20、2026-12-25)。
+          # shared_buffers の既定(128MB)は、DB が 1.1GB の今は小さい。
+          args: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=512MB"]
           env:
             - name: POSTGRES_DB
               value: maas
@@ -57,7 +62,7 @@ spec:
           ports:
             - containerPort: 5432
           volumeMounts:
-            - name: data
+            - name: pgdata
               mountPath: /var/lib/postgresql/data
           # Ceph RBD(I/O が遅い)上で動くため、probe のタイムアウトを既定の 1 秒にすると、一時的な遅延で
           # liveness が失敗し、PostgreSQL が再起動される(2026-10-10 までに 54 回、infra#207)。
@@ -75,11 +80,17 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
   volumeClaimTemplates:
+    # SSD プール(`ssd-rbd`)に置く。HDD プール(`ceph-rbd`、既定の rook-ceph-rbd)では、fsync が 1 回 0.3〜1 秒
+    # かかり、COMMIT が 1.3 秒になる。MAAS 3.7 は Temporal の workflow を同じ DB で動かしており、その期限
+    # (context deadline)を超えて、Rack へ DHCP 設定を配る workflow が失敗する。LAN の DHCP が 2 日半止まった
+    # (2026-12-23〜25)。同じノードでの実測は、fsync 1 回あたり HDD 290〜1000ms、SSD 36ms。
+    # StatefulSet の volumeClaimTemplates は変更できないので、テンプレート名を `data` から `pgdata` に変えた。
+    # 移行前の HDD 側の PVC `data-maas-postgres-0` は、巻き戻し用に残す(削除してよいのは移行を確認してから)。
     - metadata:
-        name: data
+        name: pgdata
       spec:
         accessModes: ["ReadWriteOnce"]
-        storageClassName: rook-ceph-rbd
+        storageClassName: rook-ceph-rbd-ssd
         resources:
           requests:
             storage: 20Gi
