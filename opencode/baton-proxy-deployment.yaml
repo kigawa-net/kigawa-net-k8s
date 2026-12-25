@@ -7,7 +7,11 @@ metadata:
   name: baton-proxy
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
+  # 2026-12-26: 2 台にして別々のノードに置く。1 台だと、載っているノードの障害や
+  # drain で opencode.kigawa.net の API が全止まり、baton の session が切れる。
+  # replicas だけ変えて pod template は変えない (変えると rolling update で既存の接続が切れる)。
+  # ノードの分散は scheduler の既定の PodTopologySpread (hostname, ScheduleAnyway) に任せる。
+  replicas: 2
   selector:
     matchLabels:
       app: baton-proxy
