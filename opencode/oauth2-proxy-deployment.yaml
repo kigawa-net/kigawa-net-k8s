@@ -4,7 +4,12 @@ metadata:
   name: opencode-oauth2-proxy
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
+  # 2026-12-26: 2 台にして別々のノードに置く。1 台だと、載っているノードの障害や
+  # drain で opencode.kigawa.net の UI に届かなくなる。session は cookie なので
+  # (cookie-secret は Secret で共有)、どちらの replica でも続きからログインできる。
+  # replicas だけ変えて pod template は変えない (変えると rolling update で既存の接続が切れる)。
+  # ノードの分散は scheduler の既定の PodTopologySpread (hostname, ScheduleAnyway) に任せる。
+  replicas: 2
   selector:
     matchLabels:
       app: opencode-oauth2-proxy
