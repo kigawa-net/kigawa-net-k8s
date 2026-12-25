@@ -42,3 +42,8 @@ spec:
       name: opencode-backend-infra
       jsonPointers:
         - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: opencode-backend-baton
+      jsonPointers:
+        - /spec/replicas
