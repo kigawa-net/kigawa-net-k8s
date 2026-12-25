@@ -16,7 +16,11 @@ metadata:
   name: opencode-backend-baton
   namespace: kigawa-net-opencode
 spec:
-  replicas: 1
+  # プロジェクト別 backend の replicas は baton が需要に応じて scale する(通常は 0)。
+  # infra と同じく、ここは既定値として 0 を書き、apps/opencode-app.yml の ignoreDifferences で
+  # replicas の差分は比較しない(baton が 1 にしても OutOfSync にしない)。
+  # 2026-12-26 まで 1 のままで、baton が 0 に縮めたあと ArgoCDAppOutOfSync が出続けていた。
+  replicas: 0
   strategy:
     type: Recreate
   selector:
