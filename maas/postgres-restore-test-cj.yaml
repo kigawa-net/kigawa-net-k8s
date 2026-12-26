@@ -6,13 +6,17 @@
 #   後片付け: kubectl -n kigawa-net-maas delete job <Job 名>
 #
 # 内容:
-# - /backup の最新のダンプ (maas-public-*.dump) を選ぶ。
+# - /backup の最新のダンプ (maas-public-*.dump) と、同じタイムスタンプの extensions SQL
+#   (maas-extensions-<ts>.sql。backup CronJob が pgcrypto / btree_gin の作成文を保存) を選ぶ。
+#   `pg_dump --schema=public` は extension を含まないため、先に適用しないと MAAS の
+#   functional index (pgcrypto の digest) が silently 失敗する (2026-12-26 実測)。
 # - この Pod の中に、使い捨ての PostgreSQL を emptyDir で起動する (initdb → pg_ctl start。
 #   ネットワークなし、本体の maas DB には接続しない・書き込まない)。
-# - ダンプを pg_restore で流し込み、テーブル数と主要テーブル (maasserver_node など) の
-#   行数を表示する。
-# - 判定: 復元の失敗、復元後のテーブル数 0、maasserver_node が無い場合は失敗。
-#   行数の差は失敗にしない (ダンプの後に本体へ書き込みがあれば差は出る)。
+# - extensions SQL を適用してから pg_restore --exit-on-error で流し込み、テーブル数と
+#   主要テーブル (maasserver_node) の有無、maasserver_bmc の unique index の復元を確認する。
+# - 判定: 復元の失敗 (1 つでもエラーがあれば停止)、テーブル数 0、maasserver_node が無い、
+#   functional index が無い場合は失敗。行数の差は失敗にしない (ダンプの後に本体へ
+#   書き込みがあれば差は出る)。
 # - 終了時に使い捨て PostgreSQL を止める。バックアップ PVC は読み取り専用でマウントする。
 #
 # 注意: バックアップ PVC は RWO。バックアップ CronJob (毎日 06:00 UTC) の Pod と別ノードで
@@ -59,7 +63,11 @@ spec:
 
                   latest=$(ls -1t /backup/maas-public-*.dump 2>/dev/null | head -n 1)
                   test -n "$latest" || { echo "ERROR: /backup にダンプが無い"; exit 1; }
-                  echo "restore test: $latest"
+                  ts="$(basename "$latest" | sed -E 's/^maas-public-([0-9]{8}-[0-9]{6})\.dump$/\1/')"
+                  extsql="/backup/maas-extensions-${ts}.sql"
+                  test -n "$ts" || { echo "ERROR: dump のファイル名から ts を取れない ($latest)"; exit 1; }
+                  test -s "$extsql" || { echo "ERROR: extensions SQL が無い (${extsql})。古いダンプなので backup CronJob を手動実行して作り直す"; exit 1; }
+                  echo "restore test: $latest (+ $extsql)"
 
                   # 使い捨て PostgreSQL をこの Pod の中だけで起動する
                   export PGDATA=/tmpdata/pg
@@ -69,7 +77,13 @@ spec:
                   trap 'pg_ctl stop -m fast > /dev/null 2>&1 || true' EXIT
 
                   psql -U postgres -c "CREATE DATABASE restore_test" > /dev/null
-                  pg_restore -h 127.0.0.1 -U postgres -d restore_test --no-owner "$latest"
+                  # ダンプは CREATE SCHEMA public を含むので、先に空にしておく
+                  psql -U postgres -d restore_test -c "DROP SCHEMA public CASCADE" > /dev/null
+                  psql -U postgres -d restore_test -c "CREATE SCHEMA public" > /dev/null
+                  # pgcrypto / btree_gin (MAAS の functional index が使う) を先に戻す
+                  psql -U postgres -d restore_test -f "$extsql" > /dev/null
+                  # エラーは見逃さない (--exit-on-error。schema 重複と extension は上で解決済み)
+                  pg_restore --exit-on-error --no-acl -h 127.0.0.1 -U postgres -d restore_test --no-owner "$latest"
 
                   tables=$(psql -U postgres -d restore_test -At -c \
                     "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
@@ -80,6 +94,10 @@ spec:
                   psql -U postgres -d restore_test -At -c \
                     "SELECT 1 FROM information_schema.tables WHERE table_name='maasserver_node'" | grep -q 1 \
                     || { echo "ERROR: maasserver_node が無い"; exit 1; }
+                  # functional index (pgcrypto の digest) が復元されていること
+                  psql -U postgres -d restore_test -At -c \
+                    "SELECT 1 FROM pg_indexes WHERE indexname='maasserver_bmc_power_type_parameters_idx'" | grep -q 1 \
+                    || { echo "ERROR: maasserver_bmc の unique index が無い (pgcrypto が当たっていない)"; exit 1; }
                   echo "restore test OK"
               volumeMounts:
                 - name: backup
