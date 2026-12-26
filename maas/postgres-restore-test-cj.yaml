@@ -81,8 +81,11 @@ spec:
                   # 新規 DB には既定で public schema があるので、SCHEMA public 指定のまま通る
                   psql -U postgres -d restore_test -f "$extsql" > /dev/null
                   # ダンプの CREATE SCHEMA public は新規 DB の既定 public と重複して
-                  # --exit-on-error に引っかかるため、TOC リストからその 1 行だけ外す
-                  pg_restore --list "$latest" | grep -v ' SCHEMA public' > /tmpdata/toc.lst
+                  # --exit-on-error に引っかかるため、TOC リストから外す。
+                  # TOC 行の形式は `<番号>; <oid> <oid> SCHEMA - public <owner>`
+                  # (DESC と NAME の間に catalog 部「-」が入る。COMMENT 行は
+                  #  `COMMENT - SCHEMA public` なので残る)
+                  pg_restore --list "$latest" | grep -v ' SCHEMA - ' > /tmpdata/toc.lst
                   # エラーは 1 つでも見逃さない (--exit-on-error)
                   pg_restore --exit-on-error --no-acl -h 127.0.0.1 -U postgres -d restore_test --no-owner \
                     -L /tmpdata/toc.lst "$latest"
