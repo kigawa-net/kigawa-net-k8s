@@ -33,8 +33,6 @@ spec:
                     kigawa-net-keruta-main
                     kigawa-net-keruta-stg
                     kigawa-net-kalender
-                    karmada-etcd
-                    karmada-system
                     kigawa-net-lp-main
                     kigawa-net-nextcloud
                     kigawa-net-maas
