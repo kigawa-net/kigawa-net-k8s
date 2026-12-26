@@ -77,9 +77,10 @@ spec:
                   trap 'pg_ctl stop -m fast > /dev/null 2>&1 || true' EXIT
 
                   psql -U postgres -c "CREATE DATABASE restore_test" > /dev/null
-                  # ダンプは CREATE SCHEMA public を含むので、先に空にしておく
+                  # ダンプ自身が CREATE SCHEMA public を含むので、ここでは DROP だけする
+                  # (先に CREATE すると pg_restore の CREATE SCHEMA が already exists で
+                  #  --exit-on-error に引っかかる。2026-12-26 実測)
                   psql -U postgres -d restore_test -c "DROP SCHEMA public CASCADE" > /dev/null
-                  psql -U postgres -d restore_test -c "CREATE SCHEMA public" > /dev/null
                   # pgcrypto / btree_gin (MAAS の functional index が使う) を先に戻す
                   psql -U postgres -d restore_test -f "$extsql" > /dev/null
                   # エラーは見逃さない (--exit-on-error。schema 重複と extension は上で解決済み)
