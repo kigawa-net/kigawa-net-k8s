@@ -77,14 +77,15 @@ spec:
                   trap 'pg_ctl stop -m fast > /dev/null 2>&1 || true' EXIT
 
                   psql -U postgres -c "CREATE DATABASE restore_test" > /dev/null
-                  # ダンプ自身が CREATE SCHEMA public を含むので、ここでは DROP だけする
-                  # (先に CREATE すると pg_restore の CREATE SCHEMA が already exists で
-                  #  --exit-on-error に引っかかる。2026-12-26 実測)
-                  psql -U postgres -d restore_test -c "DROP SCHEMA public CASCADE" > /dev/null
-                  # pgcrypto / btree_gin (MAAS の functional index が使う) を先に戻す
+                  # pgcrypto / btree_gin (MAAS の functional index が使う) を先に戻す。
+                  # 新規 DB には既定で public schema があるので、SCHEMA public 指定のまま通る
                   psql -U postgres -d restore_test -f "$extsql" > /dev/null
-                  # エラーは見逃さない (--exit-on-error。schema 重複と extension は上で解決済み)
-                  pg_restore --exit-on-error --no-acl -h 127.0.0.1 -U postgres -d restore_test --no-owner "$latest"
+                  # ダンプの CREATE SCHEMA public は新規 DB の既定 public と重複して
+                  # --exit-on-error に引っかかるため、TOC リストからその 1 行だけ外す
+                  pg_restore --list "$latest" | grep -v ' SCHEMA public' > /tmpdata/toc.lst
+                  # エラーは 1 つでも見逃さない (--exit-on-error)
+                  pg_restore --exit-on-error --no-acl -h 127.0.0.1 -U postgres -d restore_test --no-owner \
+                    -L /tmpdata/toc.lst "$latest"
 
                   tables=$(psql -U postgres -d restore_test -At -c \
                     "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
