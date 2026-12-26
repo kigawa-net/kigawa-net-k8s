@@ -3,14 +3,16 @@
 # 1 時間ごとに以下を冪等に保証する（作成と設定修正のみ。削除は絶対にしない）:
 #   - Trusted Hosts ポリシー: host-sending=false（送信元 IP 検証は Claude 等の
 #     公開 DCR と相性が悪いためオフ）、redirect URI 検証は on、許可ホストは
-#     user.kigawa.net / claude.ai / localhost / 127.0.0.1 / *.kigawa.net / grok.com
+#     user.kigawa.net / claude.ai / localhost / 127.0.0.1 / *.kigawa.net / grok.com / chatgpt.com / openai.com / persistent.oaistatic.com
+#   - Allowed Client Scopes ポリシー: openid / email / profile を許可（ChatGPT は
+#     DCR で scope=openid email profile を明示するため、openid が無いと 403 になる）
 #   - クライアント 12 件（opencode / baton / baton-mcp / velink / velink-desktop /
 #     step-ca / fomage / mcp-server / open-webui / litellm-ui / keruta / account-console）
 #   - baton-mcp の audience mapper（aud に baton を含める）
 #   - CIMD（Client ID Metadata Document）の client profile `cimd-profile` と
 #     client policy `cimd-policy`（claude.ai / vscode.dev / chatgpt.com の URL 形
 #     client_id を認可リクエスト時に metadata 取得で処理する。
-#     Keycloak 26.8.3 + --features=cimd。DCR で来る grok.com も trusted-hosts に許可）
+#     Keycloak 26.8.3 + --features=cimd。DCR で来る grok.com と ChatGPT も trusted-hosts に許可）
 #
 # Secret baton-mcp-setup の clients.json には client secret が入るため git には載せない。
 # 再生成（クラスタに既存の Secret から）:
@@ -71,7 +73,7 @@ spec:
                   # --- 1) 匿名 DCR の Trusted Hosts（host-sending は送信元 IP 検証なので必ず false） ---
                   TRUSTED_ID=$(curl -sk "$KC_URL/admin/realms/$REALM/components" -H "$AUTH" \
                     | jq -r --arg pt "$PT" '[.[] | select(.providerType == $pt and .providerId == "trusted-hosts" and .subType == "anonymous")][0].id // empty')
-                  CFG='{"trusted-hosts":["user.kigawa.net","claude.ai","localhost","127.0.0.1","*.kigawa.net","grok.com"],"host-sending-registration-request-must-match":["false"],"client-uris-must-match":["true"]}'
+                  CFG='{"trusted-hosts":["user.kigawa.net","claude.ai","localhost","127.0.0.1","*.kigawa.net","grok.com","chatgpt.com","openai.com","persistent.oaistatic.com"],"host-sending-registration-request-must-match":["false"],"client-uris-must-match":["true"]}'
                   if [ -z "$TRUSTED_ID" ]; then
                     BODY=$(jq -n --arg realm_id "$REALM" --argjson cfg "$CFG" \
                       '{name:"Trusted Hosts", providerId:"trusted-hosts", providerType:$pt, subType:"anonymous", parent:$realm_id, config:$cfg}' --arg pt "$PT")
@@ -91,6 +93,23 @@ spec:
                       echo "trusted-hosts: ok"
                     fi
                   fi
+
+                  # --- 1b) 匿名/認証 DCR の Allowed Client Scopes に openid 等を追加 ---
+                  for SUB in anonymous authenticated; do
+                    POLID=$(curl -sk "$KC_URL/admin/realms/$REALM/components" -H "$AUTH" \
+                      | jq -r --arg pt "$PT" --arg sub "$SUB" '[.[] | select(.providerType == $pt and .providerId == "allowed-client-templates" and .subType == $sub)][0].id // empty')
+                    [ -n "$POLID" ] || { echo "allowed-client-scopes: missing ($SUB)"; continue; }
+                    CUR=$(curl -sk "$KC_URL/admin/realms/$REALM/components/$POLID" -H "$AUTH")
+                    NEEDS=$(printf '%s' "$CUR" | jq '((.config["allowed-client-scopes"] // []) + ["openid","email","profile"] | unique) != ((.config["allowed-client-scopes"] // []) | sort | unique)')
+                    if [ "$NEEDS" = "true" ]; then
+                      BODY=$(printf '%s' "$CUR" | jq -c '.config["allowed-client-scopes"] = (((.config["allowed-client-scopes"] // []) + ["openid","email","profile"]) | unique)')
+                      code=$(curl -sk -o /dev/null -w '%{http_code}' -X PUT "$KC_URL/admin/realms/$REALM/components/$POLID" \
+                        -H "$AUTH" -H "Content-Type: application/json" -d "$BODY")
+                      echo "allowed-client-scopes: updated ($SUB, $code)"
+                    else
+                      echo "allowed-client-scopes: ok ($SUB)"
+                    fi
+                  done
 
                   # --- 2) クライアントの存在保証（作成のみ。削除は絶対にしない） ---
                   jq -c '.[]' /data/clients.json | while read -r client; do
