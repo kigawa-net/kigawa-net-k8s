@@ -1,0 +1,103 @@
+# MAAS PostgreSQL (maas DB)の日次ダンプ。毎日 06:00 UTC (= 15:00 JST)。
+#
+# - 背景: MAAS の DB はバックアップが無かった (2026-12-26 時点)。machines / subnet / DHCP 構成が
+#   消えたらゼロから再構築になるため、最低限のダンプを作る。
+# - `--schema=public` のみ: temporal / temporal_visibility は workflow の churn で復元に不要
+#   (MAAS が再生成する)。public schema は 186 MB (うち data はもっと小さい) で、ダンプは約 2 MB。
+# - 保存: 別 PVC (maas-postgres-backup-pvc、rook-ceph-rbd) の /backup/maas-public-YYYYmmdd-HHMMSS.dump。
+#   直近 7 世代を残す。06:00 UTC は Ceph backfill の夜間窓 (15:00-23:00 UTC) の外。
+# - 検査: サイズ > 1MB、`pg_restore --list` が通ること。失敗したら Job を失敗させ、ファイルは残さない。
+# - 資格情報は Secret maas-postgres の user / pass (region と同じ)。読み取り専用ユーザーへの分離は将来課題。
+# - 制限: PVC は同じ Ceph クラスタ内。クラスタ丸ごと失ったときの保護は無し (R2 + restic への拡張は将来課題)。
+# - リストア: region を 0 にして `pg_restore -h maas-postgres-svc -U <user> -d maas --schema=public --clean --if-exists`
+#   のあと region を戻す。temporal は region 起動時に再生成される。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maas-postgres-backup-pvc
+  namespace: kigawa-net-maas
+  annotations:
+    # 誤って Git から消しても backup の入った PVC は残す
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: maas-postgres-backup-cj
+  namespace: kigawa-net-maas
+  labels:
+    app: maas-postgres-backup
+spec:
+  schedule: "0 6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: maas-postgres-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            # PVC を postgres (999) が書けるようにする
+            fsGroup: 999
+          containers:
+            - name: dump
+              # postgres.yaml (maas-postgres) と同じメジャー版。pg_dump / pg_restore が入っている
+              image: postgres:14
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MAAS_PG_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: maas-postgres
+                      key: user
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: maas-postgres
+                      key: pass
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  set -euo pipefail
+
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  f="/backup/maas-public-${ts}.dump"
+                  t="/backup/.maas-public-${ts}.partial"
+                  # 失敗したときに、途中のファイルを残さない
+                  trap 'rm -f "$t"' EXIT
+
+                  echo "dump start -> ${f}"
+                  pg_dump -h maas-postgres-svc -U "$MAAS_PG_USER" -d maas \
+                    --schema=public -Fc -f "$t"
+
+                  # 検査 1: 1MB 超 (MAAS の空ダンプでもこれより大きい)
+                  test -s "$t" && test "$(stat -c %s "$t")" -gt 1000000
+                  # 検査 2: pg_restore が目次を読めること
+                  pg_restore --list "$t" > /dev/null
+
+                  mv "$t" "$f"
+                  trap - EXIT
+                  ls -la /backup
+                  # 直近 7 世代だけ残す
+                  ls -1t /backup/maas-public-*.dump 2>/dev/null | tail -n +8 | xargs -r rm -f
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: maas-postgres-backup-pvc
