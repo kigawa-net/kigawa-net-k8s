@@ -1,0 +1,92 @@
+# リストア試験。手動実行専用 (suspend: true。GitOps の同期では実行されない)。
+#
+# 実行 (クラスタへの変更になるので、実行するのは人間の判断で):
+#   kubectl -n kigawa-net-maas create job --from=cronjob/maas-postgres-restore-test-cj maas-restore-test-$(date +%s)
+#   kubectl -n kigawa-net-maas logs -f job/<上で作った Job 名>
+#   後片付け: kubectl -n kigawa-net-maas delete job <Job 名>
+#
+# 内容:
+# - /backup の最新のダンプ (maas-public-*.dump) を選ぶ。
+# - この Pod の中に、使い捨ての PostgreSQL を emptyDir で起動する (initdb → pg_ctl start。
+#   ネットワークなし、本体の maas DB には接続しない・書き込まない)。
+# - ダンプを pg_restore で流し込み、テーブル数と主要テーブル (maasserver_node など) の
+#   行数を表示する。
+# - 判定: 復元の失敗、復元後のテーブル数 0、maasserver_node が無い場合は失敗。
+#   行数の差は失敗にしない (ダンプの後に本体へ書き込みがあれば差は出る)。
+# - 終了時に使い捨て PostgreSQL を止める。バックアップ PVC は読み取り専用でマウントする。
+#
+# 注意: バックアップ PVC は RWO。バックアップ CronJob (毎日 06:00 UTC) の Pod と別ノードで
+#       同時に起動すると Attach に失敗する。バックアップ Job の実行中 (06:00 UTC 前後) を避けて手動で実行する。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: maas-postgres-restore-test-cj
+  namespace: kigawa-net-maas
+  labels:
+    app: maas-postgres-restore-test
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: maas-postgres-restore-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            fsGroup: 999
+          containers:
+            - name: restore-test
+              image: postgres:14
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  set -euo pipefail
+
+                  latest=$(ls -1t /backup/maas-public-*.dump 2>/dev/null | head -n 1)
+                  test -n "$latest" || { echo "ERROR: /backup にダンプが無い"; exit 1; }
+                  echo "restore test: $latest"
+
+                  # 使い捨て PostgreSQL をこの Pod の中だけで起動する
+                  export PGDATA=/tmpdata/pg
+                  export PGPORT=5433
+                  initdb -U postgres > /dev/null
+                  pg_ctl -w start -o "-c listen_addresses=127.0.0.1 -c fsync=off"
+                  trap 'pg_ctl stop -m fast > /dev/null 2>&1 || true' EXIT
+
+                  psql -U postgres -c "CREATE DATABASE restore_test" > /dev/null
+                  pg_restore -h 127.0.0.1 -U postgres -d restore_test --no-owner "$latest"
+
+                  tables=$(psql -U postgres -d restore_test -At -c \
+                    "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
+                  echo "restored tables: $tables"
+                  test "$tables" -gt 0 || { echo "ERROR: テーブルが 0"; exit 1; }
+                  psql -U postgres -d restore_test -At -c \
+                    "SELECT relname, n_live_tup FROM pg_stat_user_tables WHERE relname IN ('maasserver_node','maasserver_subnet','metadataserver_dhcpsnippet') ORDER BY 1" || true
+                  psql -U postgres -d restore_test -At -c \
+                    "SELECT 1 FROM information_schema.tables WHERE table_name='maasserver_node'" | grep -q 1 \
+                    || { echo "ERROR: maasserver_node が無い"; exit 1; }
+                  echo "restore test OK"
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: tmpdata
+                  mountPath: /tmpdata
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: maas-postgres-backup-pvc
+                readOnly: true
+            - name: tmpdata
+              emptyDir:
+                sizeLimit: 1Gi
