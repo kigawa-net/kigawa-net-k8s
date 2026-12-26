@@ -1,0 +1,106 @@
+# nextcloud の DB (nextcloud-mariadb-0, mariadb 11.4) の毎日のダンプ。毎日 05:00 UTC (= 14:00 JST)。
+#
+# - 背景: nextcloud はファイル本体 (rook-cephfs-user 7Ti) と DB の両方が資産。
+#   2026-12-26 の backup カバレッジ調査で無 backup と判明した (maas と同様)。
+#   ファイル本体の backup はサイズ的に別途検討 (rook-cephfs-user は 42% 使用)。
+# - ユーザー DB を全部ダンプする (mysql / information_schema / performance_schema / sys は除外)。
+# - 保存: 別 PVC (nextcloud-mariadb-backup-pvc) の
+#   /backup/nextcloud-mariadb-YYYYmmdd-HHMMSS.sql.gz。直近 7 世代を残す。
+#   05:00 UTC は Ceph backfill の夜間窓 (15:00-23:00 UTC) の外。
+# - 検査: gzip -t、サイズ > 100KB。どちらか失敗したら Job を失敗させ、ファイルは残さない。
+# - 資格情報は Secret nextcloud-mariadb-sec の mariadb-root-password (mariadb-dump には
+#   MYSQL_PWD 環境変数で渡し、コマンドラインに置かない)。
+# - リストア: mariadb を止めて `gunzip < dump | mariadb -h nextcloud-mariadb -u root`。
+#   --databases 付きなので CREATE DATABASE から復元される。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nextcloud-mariadb-backup-pvc
+  namespace: kigawa-net-nextcloud
+  annotations:
+    # 誤って Git から消しても backup の入った PVC は残す
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nextcloud-mariadb-backup-cj
+  namespace: kigawa-net-nextcloud
+  labels:
+    app: nextcloud-mariadb-backup
+spec:
+  schedule: "0 5 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: nextcloud-mariadb-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            # 公式 mariadb image は 999 (mysql) で書き込む
+            fsGroup: 999
+          containers:
+            - name: dump
+              # mariadb-0 と同じメジャー版。mariadb-dump が入っている
+              image: mariadb:11.4
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef:
+                      name: nextcloud-mariadb-sec
+                      key: mariadb-root-password
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  set -euo pipefail
+
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  f="/backup/nextcloud-mariadb-${ts}.sql.gz"
+                  t="/backup/.nextcloud-mariadb-${ts}.partial"
+                  # 失敗したときに、途中のファイルを残さない
+                  trap 'rm -f "$t"' EXIT
+
+                  # ユーザー DB を全部 (system DB は除外)
+                  dbs=$(mariadb -h nextcloud-mariadb -u root -N -e 'SHOW DATABASES' \
+                    | grep -vE '^(information_schema|performance_schema|mysql|sys)$')
+                  test -n "$dbs" || { echo "ERROR: dump する DB が無い"; exit 1; }
+                  echo "databases: $(echo "$dbs" | tr '\n' ' ')"
+
+                  echo "dump start -> ${f}"
+                  # shellcheck disable=SC2086
+                  mariadb-dump --single-transaction --routines --events \
+                    --databases $dbs | gzip > "$t"
+
+                  # 検査 1: 100KB 超
+                  test -s "$t" && test "$(stat -c %s "$t")" -gt 100000
+                  # 検査 2: gzip が壊れていないこと
+                  gzip -t "$t"
+
+                  mv "$t" "$f"
+                  trap - EXIT
+                  ls -la /backup
+                  # 直近 7 世代だけ残す
+                  ls -1t /backup/nextcloud-mariadb-*.sql.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: nextcloud-mariadb-backup-pvc
