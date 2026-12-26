@@ -84,6 +84,15 @@ spec:
                   pg_dump -h maas-postgres-svc -U "$MAAS_PG_USER" -d maas \
                     --schema=public -Fc -f "$t"
 
+                  # pg_dump --schema=public は extension を含まないため、インストール済み
+                  # extension (pgcrypto / btree_gin。MAAS の functional index が使う) を
+                  # 復元用 SQL として一緒に残す。リストア前にこれを適用しないと
+                  # maasserver_bmc の unique index が silently 失敗する (2026-12-26 実測)。
+                  psql -h maas-postgres-svc -U "$MAAS_PG_USER" -d maas -At -c \
+                    "SELECT format('CREATE EXTENSION IF NOT EXISTS %I SCHEMA public;', extname) FROM pg_extension WHERE extname <> 'plpgsql' ORDER BY 1" \
+                    > "/backup/maas-extensions-${ts}.sql"
+                  test -s "/backup/maas-extensions-${ts}.sql"
+
                   # 検査 1: 1MB 超 (MAAS の空ダンプでもこれより大きい)
                   test -s "$t" && test "$(stat -c %s "$t")" -gt 1000000
                   # 検査 2: pg_restore が目次を読めること
@@ -94,6 +103,7 @@ spec:
                   ls -la /backup
                   # 直近 7 世代だけ残す
                   ls -1t /backup/maas-public-*.dump 2>/dev/null | tail -n +8 | xargs -r rm -f
+                  ls -1t /backup/maas-extensions-*.sql 2>/dev/null | tail -n +8 | xargs -r rm -f
               volumeMounts:
                 - name: backup
                   mountPath: /backup
