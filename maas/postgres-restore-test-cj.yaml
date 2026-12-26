@@ -42,6 +42,10 @@ spec:
           restartPolicy: Never
           automountServiceAccountToken: false
           securityContext:
+            # postgres image は root で起動するため、initdb できる postgres (999) で実行する
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
             fsGroup: 999
           containers:
             - name: restore-test
@@ -51,6 +55,7 @@ spec:
               args:
                 - |
                   set -euo pipefail
+                  export HOME=/tmpdata
 
                   latest=$(ls -1t /backup/maas-public-*.dump 2>/dev/null | head -n 1)
                   test -n "$latest" || { echo "ERROR: /backup にダンプが無い"; exit 1; }
