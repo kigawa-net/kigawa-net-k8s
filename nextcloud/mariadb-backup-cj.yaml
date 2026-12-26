@@ -84,7 +84,7 @@ spec:
 
                   echo "dump start -> ${f}"
                   # shellcheck disable=SC2086
-                  mariadb-dump --single-transaction --routines --events \
+                  mariadb-dump -h nextcloud-mariadb -u root --single-transaction --routines --events \
                     --databases $dbs | gzip > "$t"
 
                   # 検査 1: 100KB 超
