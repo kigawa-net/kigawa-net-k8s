@@ -67,6 +67,9 @@ spec:
     - name: in-cluster
       server: https://kubernetes.default.svc
       namespace: kube-system
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: klestra
 
   # ----------------------------
   # 許可する Git リポジトリ
