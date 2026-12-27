@@ -1,0 +1,107 @@
+# baton の cache DB (baton-cache-repl-primary, mariadb-operator 管理の複製セット) の
+# 毎日のダンプ。毎日 07:00 UTC (= 16:00 JST)。
+#
+# - 背景: baton の asset / password は cache DB (`baton` DB) が正。baton が壊れると
+#   opencode の session が開けなくなるため、最低限のダンプを作る (2026-12-26 の
+#   backup カバレッジ調査で無 backup と判明)。
+# - 接続先は `baton-cache-repl-primary` (現役 primary。`baton-cache` svc は旧単体構成のまま)。
+# - ユーザー DB を全部ダンプする (mysql / information_schema / performance_schema / sys は除外)。
+# - 保存: 別 PVC (baton-cache-backup-pvc) の /backup/baton-cache-YYYYmmdd-HHMMSS.sql.gz。
+#   直近 7 世代を残す。07:00 UTC は Ceph backfill の夜間窓 (15:00-23:00 UTC) の外。
+# - 検査: gzip -t、サイズ > 1MB (実測 91 MiB → gz はこれより十分大きい)。失敗したら
+#   Job を失敗させ、ファイルは残さない。
+# - 資格情報は Secret baton-cache の root-pass (MYSQL_PWD 環境変数で渡し、コマンドラインに置かない)。
+# - リストア: `gunzip < dump | mariadb -h baton-cache-repl-primary -u root`
+#   (--databases 付きなので CREATE DATABASE から復元される)。
+# - 注意: baton pod 自体は触らない (この CronJob は独立した Job なので pod の入れ替わりは無い)。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: baton-cache-backup-pvc
+  namespace: kigawa-net-opencode
+  annotations:
+    # 誤って Git から消しても backup の入った PVC は残す
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: baton-cache-backup-cj
+  namespace: kigawa-net-opencode
+  labels:
+    app: baton-cache-backup
+spec:
+  schedule: "0 7 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: baton-cache-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            # 公式 mariadb image は 999 (mysql) で書き込む
+            fsGroup: 999
+          containers:
+            - name: dump
+              image: mariadb:11.4
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef:
+                      name: baton-cache
+                      key: root-pass
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  set -euo pipefail
+
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  f="/backup/baton-cache-${ts}.sql.gz"
+                  t="/backup/.baton-cache-${ts}.partial"
+                  # 失敗したときに、途中のファイルを残さない
+                  trap 'rm -f "$t"' EXIT
+
+                  # ユーザー DB を全部 (system DB は除外)
+                  dbs=$(mariadb -h baton-cache-repl-primary -u root -N -e 'SHOW DATABASES' \
+                    | grep -vE '^(information_schema|performance_schema|mysql|sys)$')
+                  test -n "$dbs" || { echo "ERROR: dump する DB が無い"; exit 1; }
+                  echo "databases: $(echo "$dbs" | tr '\n' ' ')"
+
+                  echo "dump start -> ${f}"
+                  # shellcheck disable=SC2086
+                  mariadb-dump -h baton-cache-repl-primary -u root --single-transaction --routines --events \
+                    --databases $dbs | gzip > "$t"
+
+                  # 検査 1: 1MB 超
+                  test -s "$t" && test "$(stat -c %s "$t")" -gt 1000000
+                  # 検査 2: gzip が壊れていないこと
+                  gzip -t "$t"
+
+                  mv "$t" "$f"
+                  trap - EXIT
+                  ls -la /backup
+                  # 直近 7 世代だけ残す
+                  ls -1t /backup/baton-cache-*.sql.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: baton-cache-backup-pvc
