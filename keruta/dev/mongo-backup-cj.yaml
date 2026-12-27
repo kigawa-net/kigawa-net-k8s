@@ -1,0 +1,106 @@
+# keruta の MongoDB (mongodb-0, mongo:4.4) の毎日のダンプ。
+#
+# - 背景: keruta はタスク実行システムで、タスク / workspace の状態を mongo に持つ。
+#   2026-12-26 の backup カバレッジ調査で無 backup と判明した (maas と同様)。
+# - 接続先は `mongodb-svc` (headless)。認証は Secret mongo (user / pass)。
+#   password は mongodump の --config ファイル (tools 100.3+) で渡し、コマンドラインに置かない。
+# - 保存: 別 PVC (keruta-mongo-backup-pvc) の
+#   /backup/keruta-mongo-YYYYmmdd-HHMMSS.archive.gz (mongodump --archive --gzip)。
+#   直近 7 世代を残す。schedule は Ceph backfill の夜間窓 (15:00-23:00 UTC) の外。
+# - 検査: サイズ > 10MB、gzip -t。失敗したら Job を失敗させ、ファイルは残さない。
+# - リストア: `mongorestore --host mongodb-svc --archive --gzip < dump`
+#   (事前に keruta を止めてから行う)。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: keruta-mongo-backup-pvc
+  namespace: kigawa-net-keruta-dev
+  annotations:
+    # 誤って Git から消しても backup の入った PVC は残す
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: keruta-mongo-backup-cj
+  namespace: kigawa-net-keruta-dev
+  labels:
+    app: keruta-mongo-backup
+spec:
+  schedule: "0 9 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: keruta-mongo-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            # 公式 mongo image は 999 (mongodb) で書き込む
+            fsGroup: 999
+          containers:
+            - name: dump
+              # mongodb-0 と同じメジャー版 (mongo:4.4)。mongodump が入っている
+              image: mongo:4.4
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MONGO_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo
+                      key: user
+                - name: MONGO_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo
+                      key: pass
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  set -euo pipefail
+
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  f="/backup/keruta-mongo-${ts}.archive.gz"
+                  t="/backup/.keruta-mongo-${ts}.partial"
+                  # 失敗したときに、途中のファイルを残さない
+                  trap 'rm -f "$t" /tmp/md.conf' EXIT
+
+                  echo "dump start -> ${f}"
+                  # password は config ファイル経由 (コマンドラインに置かない)
+                  printf 'password: %s\n' "$MONGO_PASS" > /tmp/md.conf
+                  chmod 600 /tmp/md.conf
+                  mongodump --host mongodb-svc --username "$MONGO_USER" \
+                    --config /tmp/md.conf --archive --gzip > "$t"
+                  rm -f /tmp/md.conf
+
+                  # 検査 1: 10MB 超
+                  test -s "$t" && test "$(stat -c %s "$t")" -gt 10000000
+                  # 検査 2: gzip が壊れていないこと
+                  gzip -t "$t"
+
+                  mv "$t" "$f"
+                  trap - EXIT
+                  ls -la /backup
+                  # 直近 7 世代だけ残す
+                  ls -1t /backup/keruta-mongo-*.archive.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: keruta-mongo-backup-pvc
