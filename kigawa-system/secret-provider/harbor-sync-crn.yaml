@@ -28,6 +28,7 @@ spec:
                 # exkes 用 namespace（#250 参照）
                 - name: TARGET_NAMESPACES
                   value: |
+                    klestra
                     kigawa-net-fortis
                     kigawa-net-recl
                     kigawa-net-keruta-dev
