@@ -54,7 +54,7 @@ spec:
               opencode-backend: "true"
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-b1ebe614e5b9574061ed9d899d508f7ee3cce139
+          image: harbor.kigawa.net/private/opencode-backend:main-20e721a16513c3b709e0303554224a1a6f0d44cd
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC(seed 済み、起動コマンドは symlink を張るだけ)。
           command:
@@ -163,7 +163,7 @@ spec:
               opencode-backend: "true"
       containers:
         - name: opencode
-          image: harbor.kigawa.net/private/opencode-backend:main-b1ebe614e5b9574061ed9d899d508f7ee3cce139
+          image: harbor.kigawa.net/private/opencode-backend:main-20e721a16513c3b709e0303554224a1a6f0d44cd
           imagePullPolicy: IfNotPresent
           # NFS は使わない。config/state は data PVC(seed 済み)、dev は workspace RBD。
           command:
