@@ -37,13 +37,18 @@ spec:
         - /spec/replication/primary/podIndex
     # プロジェクト別 opencode backend の replicas は baton が需要に応じて
     # scale する(通常は 0)。git の値を比較すると恒久的に OutOfSync になる。
+    # containers[0].command も baton が ensure_pod_bootstrap で live に patch する
+    # (gitconfig への symlink など、baton の版に合わせた起動 command)。git の manifest は
+    # 初期値で、ArgoCD が sync のたびに戻すと baton が再度 patch して二重に再起動する。
     - group: apps
       kind: Deployment
       name: opencode-backend-infra
       jsonPointers:
         - /spec/replicas
+        - /spec/template/spec/containers/0/command
     - group: apps
       kind: Deployment
       name: opencode-backend-baton
       jsonPointers:
         - /spec/replicas
+        - /spec/template/spec/containers/0/command
