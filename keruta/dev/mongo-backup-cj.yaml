@@ -7,7 +7,7 @@
 # - 保存: 別 PVC (keruta-mongo-backup-pvc) の
 #   /backup/keruta-mongo-YYYYmmdd-HHMMSS.archive.gz (mongodump --archive --gzip)。
 #   直近 7 世代を残す。schedule は Ceph backfill の夜間窓 (15:00-23:00 UTC) の外。
-# - 検査: サイズ > 10KB (実データが小さいため)、gzip -t。失敗したら Job を失敗させ、ファイルは残さない。
+# - 検査: サイズ > 1KB (実データが十数 document と小さいため)、gzip -t。失敗したら Job を失敗させ、ファイルは残さない。
 # - リストア: `mongorestore --host mongodb-svc --archive --gzip < dump`
 #   (事前に keruta を止めてから行う)。
 apiVersion: v1
@@ -87,8 +87,8 @@ spec:
                     --config /tmp/md.conf --archive --gzip > "$t"
                   rm -f /tmp/md.conf
 
-                  # 検査 1: 10KB 超 (実データは数 KB 程度。0 でなく壊れていないことだけ見る)
-                  test -s "$t" && test "$(stat -c %s "$t")" -gt 10000
+                  # 検査 1: 1KB 超 (実データは十数 document で gz が数 KB 程度。0 でなく壊れていないことだけ見る)
+                  test -s "$t" && test "$(stat -c %s "$t")" -gt 1000
                   # 検査 2: gzip が壊れていないこと
                   gzip -t "$t"
 
