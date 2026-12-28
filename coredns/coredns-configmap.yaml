@@ -41,5 +41,12 @@ data:
     kigawa.net:53 onemc.world:53 {
         errors
         cache 30
-        forward . 10.0.0.53
+        # フォールバック先としてVIPだけでなくKnot DNSが動く各ノードの実IPも並べる。
+        # 2026-10-01のようなVIP到達不能時にSERVFAILで全滅するのを避けるため。
+        # sequentialで通常は先頭のVIPを優先し、timeout（既定）またはSERVFAIL/REFUSED
+        # （failover）のときだけ次のupstreamを試す。
+        forward . 10.0.0.53 10.0.0.103 10.0.0.120 10.0.0.140 {
+            policy sequential
+            failover SERVFAIL REFUSED
+        }
     }
