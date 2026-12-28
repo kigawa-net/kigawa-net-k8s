@@ -65,8 +65,9 @@ jobs:
 
             echo "### $f"
 
-            # ClusterRole / ClusterRoleBinding / Namespace は CI の権限で server dry-run できない
-            if grep -qE '^kind: (ClusterRole|ClusterRoleBinding|Namespace)\s*$' "$f"; then
+            # ClusterRole / ClusterRoleBinding / Namespace / CustomResourceDefinition は
+            # CI の権限で server dry-run できない (cluster-scoped リソースの get 権限が無い)
+            if grep -qE '^kind: (ClusterRole|ClusterRoleBinding|Namespace|CustomResourceDefinition)\s*$' "$f"; then
               if ! kubectl create --dry-run=client -f "$f"; then status=1; fi
               continue
             fi
