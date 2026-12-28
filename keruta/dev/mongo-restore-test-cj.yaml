@@ -157,3 +157,12 @@ spec:
                   fi
 
                   echo "RESULT: restore test passed (${latest})"
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: keruta-mongo-backup-pvc
+                readOnly: true
+            - name: data
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
