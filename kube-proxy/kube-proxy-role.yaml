@@ -1,0 +1,18 @@
+# kube-proxy (kube-system) の Role `kube-proxy` を GitOps 管理下に置く。
+#
+# kubeadm が作成する Role をそのまま dump したものを正とする。
+# ブートストラップトークン利用のノードが ConfigMap `kube-proxy` を読むための権限。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kube-proxy
+  namespace: kube-system
+rules:
+  - apiGroups:
+      - ""
+    resourceNames:
+      - kube-proxy
+    resources:
+      - configmaps
+    verbs:
+      - get
