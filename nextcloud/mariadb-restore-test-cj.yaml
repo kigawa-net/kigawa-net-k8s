@@ -38,7 +38,7 @@ spec:
       backoffLimit: 0
       # 531MB の gzip ダンプの復元は 30 分を超えることがある ( 2026-12-28 の初回実行で
       # DeadlineExceeded ) ので 90 分にする
-      activeDeadlineSeconds: 5400
+      activeDeadlineSeconds: 10800
       template:
         metadata:
           labels:
