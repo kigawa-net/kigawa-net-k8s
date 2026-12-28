@@ -61,9 +61,11 @@ spec:
             - name: RECL_OIDC_ISSUER
               value: "https://user.kigawa.net/realms/kigawa-net"
             # MCP 2025-11-25 仕様の MUST: トークンの audience を検証する。
-            # Keycloak 側の realm デフォルトクライアントスコープ recl:audience が aud=recl を付与する。
+            # Keycloak の resource-indicators（RFC 8707）有効化後は、resource 付きの
+            # 認可で aud がリソース URL（https://recl.kigawa.net[ /mcp]）に置換される。
+            # 非 resource のトークン向けの recl:audience（aud=recl）と合わせて複数 aud を許可する。
             - name: RECL_OIDC_AUDIENCE
-              value: "recl"
+              value: "recl,https://recl.kigawa.net,https://recl.kigawa.net/mcp"
             - name: RECL_MCP_TENANT_ID
               value: "kigawa-net"
             - name: RECL_PUBLIC_URL
