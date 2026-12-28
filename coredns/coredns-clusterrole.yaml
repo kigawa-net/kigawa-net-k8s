@@ -1,0 +1,27 @@
+# CoreDNS (kube-system) の ClusterRole `system:coredns` を GitOps 管理下に置く。
+#
+# kubeadm が作成する RBAC をそのまま dump したものを正とする。
+# kubernetes プラグインが endpoints / services / pods / namespaces /
+# endpointslices を list/watch するための最小権限。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: system:coredns
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - endpoints
+      - services
+      - pods
+      - namespaces
+    verbs:
+      - list
+      - watch
+  - apiGroups:
+      - discovery.k8s.io
+    resources:
+      - endpointslices
+    verbs:
+      - list
+      - watch
