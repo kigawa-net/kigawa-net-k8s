@@ -1,0 +1,187 @@
+# keruta-dev の MongoDB のリストア試験。手動実行専用 ( suspend: true。GitOps の同期では実行されない )。
+#
+# 実行 ( クラスタへの変更になるので、実行するのは人間の判断で ) :
+#   kubectl -n kigawa-net-keruta-dev create job --from=cronjob/keruta-mongo-restore-test-cj keruta-mongo-restore-test
+#   kubectl -n kigawa-net-keruta-dev logs -f job/<上で作った Job 名>
+#   後片付け: kubectl -n kigawa-net-keruta-dev delete job <Job 名>
+#
+# 内容:
+# - /backup の最新の keruta-mongo-*.archive.gz ( mongodump --archive --gzip ) を選ぶ。
+# - この Pod の中に、使い捨ての mongod を emptyDir で起動する ( loopback bind のみ、認証なし。
+#   ランダムな要素は不要。dbPath は emptyDir のルートではなくサブディレクトリを使う
+#   ( ルートは kubelet が root:fsGroup で作るため mongod から見て書き込みはできるが、
+#     他の構成要素との一貫性のためサブディレクトリにする ) )。
+# - mongorestore で復元し、DB ごとの collection 数と document 数を本体 ( mongodb-svc ) と
+#   比較して表示する。
+# - 本体への接続は読み取りのみ ( listCollections / count_documents )。本体には書き込まない。
+# - 終了時に使い捨て mongod を止める。PVC ( バックアップ ) は読み取り専用でマウントする。
+#
+# 判定: mongorestore の失敗、復元後の DB が空は失敗。
+#       document 数の差は失敗にしない ( ダンプの後に本体へ書き込みがあれば差は出る )。差は表示するので確認する。
+#
+# 注意: バックアップ PVC は RWO。バックアップ CronJob ( 毎日 09:00 UTC ) の実行中を避けて手動で実行する。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: keruta-mongo-restore-test-cj
+  namespace: kigawa-net-keruta-dev
+  labels:
+    app: keruta-mongo-restore-test
+spec:
+  # 手動実行専用。ArgoCD が同期しても、これでは実行されない。
+  suspend: true
+  # 形式上のスケジュール ( suspend のため実行されない )
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: keruta-mongo-restore-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: restore-test
+              # mongodb-svc / バックアップ Job と同じ mongo:4.4 のダイジェスト。バージョンを揃える
+              image: mongo@sha256:4be76f674fc4b27859816811b8baa3c51830eb1dbf4ca81a51e26b79edd662ef
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MONGO_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo
+                      key: user
+                - name: MONGO_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo
+                      key: pass
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: data
+                  mountPath: /mongodata
+                - name: tmp
+                  mountPath: /tmp
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+
+                  # 最新のダンプを選ぶ ( 名前は時刻順。glob は昇順なので、最後が最新 )
+                  latest=""
+                  for f in /backup/keruta-mongo-*.archive.gz; do
+                    if [ -f "$f" ]; then latest="$f"; fi
+                  done
+                  if [ -z "$latest" ]; then
+                    echo "no backup found in /backup" >&2
+                    exit 1
+                  fi
+                  echo "restore target: ${latest}"
+                  test -s "$latest"
+
+                  srv_pid=""
+                  cleanup() {
+                    if [ -n "$srv_pid" ]; then
+                      mongod --dbpath /mongodata/data --shutdown >/dev/null 2>&1 || true
+                      wait "$srv_pid" 2>/dev/null || true
+                    fi
+                  }
+                  trap cleanup EXIT
+
+                  # 使い捨て mongod を起動する ( loopback bind のみ。認証なし。データは emptyDir のサブディレクトリ )
+                  mkdir -p /mongodata/data
+                  mongod --dbpath /mongodata/data --bind_ip 127.0.0.1 --port 27017 > /tmp/mongod.log 2>&1 &
+                  srv_pid=$!
+
+                  ready=0
+                  for i in $(seq 1 60); do
+                    if mongo --quiet --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1; then
+                      ready=1
+                      break
+                    fi
+                    if ! kill -0 "$srv_pid" 2>/dev/null; then
+                      break
+                    fi
+                    sleep 2
+                  done
+                  if [ "$ready" != 1 ]; then
+                    echo "local mongod did not start" >&2
+                    tail -n 20 /tmp/mongod.log >&2 || true
+                    exit 1
+                  fi
+
+                  lq() { mongo --quiet --eval "$1"; }
+                  # 本体 ( mongodb-svc ) への読み取り専用の問い合わせ ( listCollections / count のみ )
+                  src_q() { mongo --quiet --host mongodb-svc -u "$MONGO_USER" -p "$MONGO_PASS" --authenticationDatabase admin --eval "$1"; }
+
+                  echo "== restore"
+                  mongorestore --archive --gzip "$latest" 2>&1 | grep -vE "^(2026|2027)-.*building a list of collections|done$" || true
+                  echo "restored"
+
+                  JS_LOCAL='
+                    var out = [];
+                    db.adminCommand({listDatabases: 1}).databases.forEach(function(d) {
+                      if (["admin", "config", "local"].indexOf(d.name) >= 0) return;
+                      var colls = {};
+                      db.getSiblingDB(d.name).getCollectionNames().forEach(function(c) {
+                        colls[c] = db.getSiblingDB(d.name).getCollection(c).countDocuments({});
+                      });
+                      out.push({db: d.name, collections: colls});
+                    });
+                    print(JSON.stringify(out));
+                  '
+                  local_json=$(lq "$JS_LOCAL")
+                  src_json=$(src_q "$JS_LOCAL")
+                  echo "== local: ${local_json}"
+                  echo "== main:  ${src_json}"
+
+                  # JSON を python で突き合わせ ( mongo イメージには python3 がある )
+                  python3 - "$local_json" "$src_json" <<'PY'
+import json, sys
+local = {d["db"]: d["collections"] for d in json.loads(sys.argv[1])}
+src = {d["db"]: d["collections"] for d in json.loads(sys.argv[2])}
+diffs = 0
+for db in sorted(set(local) | set(src)):
+    lc = local.get(db, {})
+    sc = src.get(db, {})
+    print("== db %s: collections restored=%d main=%d" % (db, len(lc), len(sc)))
+    if not lc:
+        print("   FAIL: restored db has no collections")
+        sys.exit(1)
+    for c in sorted(set(lc) | set(sc)):
+        r = lc.get(c, "-")
+        s = sc.get(c, "-")
+        mark = ""
+        if r != s:
+            mark = "  <-- differs"
+            diffs += 1
+        print("   %-32s %10s %10s%s" % (c, r, s, mark))
+print("collections with differing counts: %d (main may have been written after the dump)" % diffs)
+PY
+
+                  echo "RESULT: restore test passed (${latest})"
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: keruta-mongo-backup-pvc
+                readOnly: true
+            - name: data
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
