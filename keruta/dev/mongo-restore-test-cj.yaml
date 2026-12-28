@@ -153,27 +153,27 @@ spec:
 
                   # JSON を python で突き合わせ ( mongo イメージには python3 がある )
                   python3 - "$local_json" "$src_json" <<'PY'
-import json, sys
-local = {d["db"]: d["collections"] for d in json.loads(sys.argv[1])}
-src = {d["db"]: d["collections"] for d in json.loads(sys.argv[2])}
-diffs = 0
-for db in sorted(set(local) | set(src)):
-    lc = local.get(db, {})
-    sc = src.get(db, {})
-    print("== db %s: collections restored=%d main=%d" % (db, len(lc), len(sc)))
-    if not lc:
-        print("   FAIL: restored db has no collections")
-        sys.exit(1)
-    for c in sorted(set(lc) | set(sc)):
-        r = lc.get(c, "-")
-        s = sc.get(c, "-")
-        mark = ""
-        if r != s:
-            mark = "  <-- differs"
-            diffs += 1
-        print("   %-32s %10s %10s%s" % (c, r, s, mark))
-print("collections with differing counts: %d (main may have been written after the dump)" % diffs)
-PY
+                  import json, sys
+                  local = {d["db"]: d["collections"] for d in json.loads(sys.argv[1])}
+                  src = {d["db"]: d["collections"] for d in json.loads(sys.argv[2])}
+                  diffs = 0
+                  for db in sorted(set(local) | set(src)):
+                      lc = local.get(db, {})
+                      sc = src.get(db, {})
+                      print("== db %s: collections restored=%d main=%d" % (db, len(lc), len(sc)))
+                      if not lc:
+                          print("   FAIL: restored db has no collections")
+                          sys.exit(1)
+                      for c in sorted(set(lc) | set(sc)):
+                          r = lc.get(c, "-")
+                          s = sc.get(c, "-")
+                          mark = ""
+                          if r != s:
+                              mark = "  <-- differs"
+                              diffs += 1
+                          print("   %-32s %10s %10s%s" % (c, r, s, mark))
+                  print("collections with differing counts: %d (main may have been written after the dump)" % diffs)
+                  PY
 
                   echo "RESULT: restore test passed (${latest})"
           volumes:
