@@ -83,6 +83,11 @@ spec:
               value: "sub"
             - name: PROXY_BASE_URL
               value: "https://litellm.kigawa.net"
+            # UI のログアウト後に Keycloak の end-session へ遷移させ、SSO セッションも終わらせる。
+            # これが無いと LiteLLM の session key だけ失効して Keycloak の SSO セッションが残り、
+            # 同じブラウザで「Login with SSO」を押すと再ログインなしで入れてしまう(共有端末で問題)。
+            - name: PROXY_LOGOUT_URL
+              value: "https://user.kigawa.net/realms/develop/protocol/openid-connect/logout?client_id=litellm-ui&post_logout_redirect_uri=https%3A%2F%2Flitellm.kigawa.net%2Fui%2F"
           volumeMounts:
             - name: config
               mountPath: /app/config.yaml
