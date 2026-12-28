@@ -1,0 +1,31 @@
+# canal (Calico/Flannel) の ClusterRole `flannel` を GitOps 管理下に置く。
+# 2026-12-29 時点のクラスタ実体を正とする。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    meta.helm.sh/release-name: flannel
+    meta.helm.sh/release-namespace: kube-flannel
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  name: flannel
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - ''
+  resources:
+  - nodes
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - nodes/status
+  verbs:
+  - patch
