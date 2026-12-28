@@ -1,0 +1,16 @@
+# CoreDNS (kube-system) の ClusterRoleBinding `system:coredns` を GitOps 管理下に置く。
+#
+# kubeadm が作成する RBAC をそのまま dump したものを正とする。
+# ClusterRole `system:coredns` を ServiceAccount `kube-system/coredns` に束縛する。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: system:coredns
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:coredns
+subjects:
+  - kind: ServiceAccount
+    name: coredns
+    namespace: kube-system
