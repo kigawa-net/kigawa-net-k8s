@@ -162,13 +162,16 @@ spec:
             description: バケット・認証情報・エンドポイント・ネットワークを確認する。スプールは削除されないのでデータは残る。
 
         - alert: VorelisJobDurationSlow
+          # vorelis_job_duration_seconds は Summary ( count/sum/max ) で bucket はないため
+          # histogram_quantile は使えない ( 2026-12-28 に発火不能と判明 )。平均所要時間で判定する。
           expr: |
-            histogram_quantile(0.95, sum by (le, type) (rate(vorelis_job_duration_seconds_bucket[15m]))) > 300
+            sum(rate(vorelis_job_duration_seconds_sum[15m]))
+              / clamp_min(sum(rate(vorelis_job_duration_seconds_count[15m])), 1) > 300
           for: 15m
           labels:
             severity: info
           annotations:
-            summary: ジョブの p95 が 5 分を超えている ({{ $labels.type }})
+            summary: ジョブの平均所要時間が 5 分を超えている
             description: ミックスの ffmpeg、文字起こしの待ち時間、DB の遅延を確認する。
 
     - name: vorelis-api
@@ -185,13 +188,15 @@ spec:
             description: 依存（MariaDB/S3）と直近のデプロイを確認する。ログにトレース ID が出る（ADR 0033）。
 
         - alert: VorelisApiLatencyHigh
+          # ktor_http_server_requests_seconds は Summary のため bucket は存在しない。平均レイテンシで判定する。
           expr: |
-            histogram_quantile(0.95, sum by (le) (rate(ktor_http_server_requests_seconds_bucket[5m]))) > 0.5
+            sum(rate(ktor_http_server_requests_seconds_sum[5m]))
+              / clamp_min(sum(rate(ktor_http_server_requests_seconds_count[5m])), 1) > 0.5
           for: 15m
           labels:
             severity: info
           annotations:
-            summary: API の p95 が 500ms を超えている
+            summary: API の平均レイテンシが 500ms を超えている
             description: 設計目標（通常のメタデータ取得 p95 500ms 以内）を超えている。
 
         - alert: VorelisMetricsMissing
