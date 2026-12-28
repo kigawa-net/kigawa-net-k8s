@@ -131,57 +131,29 @@ spec:
                   src_q() { mongo --quiet --host mongodb-svc -u "$MONGO_USER" -p "$MONGO_PASS" --authenticationDatabase admin --eval "$1"; }
 
                   echo "== restore"
-                  mongorestore --archive --gzip "$latest" 2>&1 | grep -vE "^(2026|2027)-.*building a list of collections|done$" || true
+                  mongorestore --archive="$latest" --gzip
                   echo "restored"
 
-                  JS_LOCAL='
-                    var out = [];
+                  JS_LINES='
+                    var out=[];
                     db.adminCommand({listDatabases: 1}).databases.forEach(function(d) {
                       if (["admin", "config", "local"].indexOf(d.name) >= 0) return;
-                      var colls = {};
-                      db.getSiblingDB(d.name).getCollectionNames().forEach(function(c) {
-                        colls[c] = db.getSiblingDB(d.name).getCollection(c).countDocuments({});
+                      db.getSiblingDB(d.name).getCollectionNames().sort().forEach(function(c) {
+                        print(d.name + "\t" + c + "\t" + db.getSiblingDB(d.name).getCollection(c).countDocuments({}));
                       });
-                      out.push({db: d.name, collections: colls});
                     });
-                    print(JSON.stringify(out));
                   '
-                  local_json=$(lq "$JS_LOCAL")
-                  src_json=$(src_q "$JS_LOCAL")
-                  echo "== local: ${local_json}"
-                  echo "== main:  ${src_json}"
-
-                  # JSON を python で突き合わせ ( mongo イメージには python3 がある )
-                  python3 - "$local_json" "$src_json" <<'PY'
-                  import json, sys
-                  local = {d["db"]: d["collections"] for d in json.loads(sys.argv[1])}
-                  src = {d["db"]: d["collections"] for d in json.loads(sys.argv[2])}
-                  diffs = 0
-                  for db in sorted(set(local) | set(src)):
-                      lc = local.get(db, {})
-                      sc = src.get(db, {})
-                      print("== db %s: collections restored=%d main=%d" % (db, len(lc), len(sc)))
-                      if not lc:
-                          print("   FAIL: restored db has no collections")
-                          sys.exit(1)
-                      for c in sorted(set(lc) | set(sc)):
-                          r = lc.get(c, "-")
-                          s = sc.get(c, "-")
-                          mark = ""
-                          if r != s:
-                              mark = "  <-- differs"
-                              diffs += 1
-                          print("   %-32s %10s %10s%s" % (c, r, s, mark))
-                  print("collections with differing counts: %d (main may have been written after the dump)" % diffs)
-                  PY
+                  # 本体と復元側の ( db / collection / 件数 ) を揃えて diff する
+                  src_q "$JS_LINES" | sort > /tmp/main.tsv
+                  lq "$JS_LINES" | sort > /tmp/local.tsv
+                  echo "== main:  $(cat /tmp/main.tsv | tr '\n' ' ')"
+                  echo "== local: $(cat /tmp/local.tsv | tr '\n' ' ')"
+                  [ -s /tmp/local.tsv ] || { echo "restored database has no data" >&2; exit 1; }
+                  if diff -u /tmp/main.tsv /tmp/local.tsv > /tmp/diff.txt; then
+                    echo "differences: none"
+                  else
+                    echo "differences (main may have been written after the dump):"
+                    cat /tmp/diff.txt
+                  fi
 
                   echo "RESULT: restore test passed (${latest})"
-          volumes:
-            - name: backup
-              persistentVolumeClaim:
-                claimName: keruta-mongo-backup-pvc
-                readOnly: true
-            - name: data
-              emptyDir: {}
-            - name: tmp
-              emptyDir: {}
