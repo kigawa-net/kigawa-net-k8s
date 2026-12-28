@@ -63,17 +63,33 @@ spec:
       nodeSelector:
         kubernetes.io/os: linux
       affinity:
+        # CoreDNS は kigawa.net / onemc.world を 10.0.0.53 (Knot DNS の DNS VIP) へ
+        # forward している。この VIP は control-plane ノード上で hostNetwork の
+        # knot-k8s{1,2,4} が提供しており、control-plane ノードからは 10.0.0.0/24 が
+        # on-link で到達できる。一方 worker ノードは追加ルート (192.168.1.200 経由) に
+        # 依存しており、クラスタ更新後にこのルートが消えて worker 上の CoreDNS から
+        # 10.0.0.53 へ到達不能となり kigawa.net ゾーンが全滅した (2026-10-01)。
+        # 到達性が構造的に保証される control-plane ノードへ配置を固定する。
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
+        # 2 レプリカが同一ノードに偏在しないことを保証する。
+        # 以前は preferred (weight 100) だったため 2 Pod とも k8s-worker4 に載り、
+        # 上記障害の際に全 CoreDNS が同時に到達不能となった。
+        # required に変更し、kubeadm 標準の control-plane toleration (下記) と
+        # 組み合わせて control-plane 2 ノード以上に分散させる。
         podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                topologyKey: kubernetes.io/hostname
-                labelSelector:
-                  matchExpressions:
-                    - key: k8s-app
-                      operator: In
-                      values:
-                        - kube-dns
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchExpressions:
+                  - key: k8s-app
+                    operator: In
+                    values:
+                      - kube-dns
       tolerations:
         # kubeadm が付与する標準 toleration。
         - key: CriticalAddonsOnly
