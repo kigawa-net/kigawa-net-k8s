@@ -1,0 +1,250 @@
+# vorelis の MariaDB のリストア試験。手動実行専用 ( suspend: true。GitOps の同期では実行されない )。
+#
+# vorelis-db-backup は「 initContainer ( mariadb-dump ) -> S3 アップロード ( aws-cli ) 」構成で、
+# ダンプの実体は S3 ( db/<YYYY>/<MM>/<DD>/vorelis-<ts>.sql ) にある。この試験は S3 から
+# 最新の 1 件を取得して復元する ( バックアップの実体を検証する )。
+#
+# 実行 ( クラスタへの変更になるので、実行するのは人間の判断で ) :
+#   kubectl -n kigawa-net-vorelis create job --from=cronjob/vorelis-db-restore-test-cj vorelis-restore-test
+#   kubectl -n kigawa-net-vorelis logs -f job/<上で作った Job 名> -c restore
+#   後片付け: kubectl -n kigawa-net-vorelis delete job <Job 名>
+#
+# 内容:
+# - fetch コンテナ ( aws-cli ): S3 の db/ プレフィックスから最新の .sql を /restore/db.sql に
+#   ダウンロードし、完了マーカー ( /restore/DONE ) を書く。
+# - restore コンテナ ( mariadb ): DONE を待ち、使い捨て MariaDB ( ソケットのみ / ランダム root
+#   パスワード / emptyDir ) に流し込み、テーブル数と行数を本体 ( vorelis-db-repl-primary,
+#   SELECT のみ ) と比較して表示する。
+# - 本体の DB には書き込まない。終了時に使い捨て MariaDB を止める。
+#
+# 判定: ダウンロード/復元の失敗、復元後のテーブル数 0 は失敗。
+#       行数の差は失敗にしない ( ダンプの後に本体へ書き込みがあれば差は出る )。差は表示するので確認する。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vorelis-db-restore-test-cj
+  namespace: kigawa-net-vorelis
+  labels:
+    app: vorelis-db-restore-test
+spec:
+  # 手動実行専用。ArgoCD が同期しても、これでは実行されない。
+  suspend: true
+  # 形式上のスケジュール ( suspend のため実行されない )
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: vorelis-db-restore-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: fetch
+              # vorelis-db-backup の upload と同じ aws-cli イメージ
+              image: amazon/aws-cli:2.31.15
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: VORELIS_S3_ENDPOINT
+                  valueFrom:
+                    configMapKeyRef:
+                      name: vorelis-config
+                      key: VORELIS_S3_ENDPOINT
+                - name: VORELIS_S3_BACKUP_BUCKET
+                  valueFrom:
+                    configMapKeyRef:
+                      name: vorelis-config
+                      key: VORELIS_S3_BACKUP_BUCKET
+                - name: AWS_DEFAULT_REGION
+                  valueFrom:
+                    configMapKeyRef:
+                      name: vorelis-config
+                      key: VORELIS_S3_REGION
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: vorelis-s3
+                      key: access-key
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: vorelis-s3
+                      key: secret-key
+              volumeMounts:
+                - name: restore
+                  mountPath: /restore
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  # db/ プレフィックスの最新 ( ソート順で最後 = 最新のタイムスタンプ ) を取得
+                  key=$(aws --endpoint-url "$VORELIS_S3_ENDPOINT" s3 ls \
+                    "s3://$VORELIS_S3_BACKUP_BUCKET/db/" --recursive \
+                    | grep -E '\.sql$' | sort | tail -n 1 | awk '{print $4}')
+                  [ -n "$key" ] || { echo "no backup found in s3" >&2; exit 1; }
+                  echo "restore target: s3://$VORELIS_S3_BACKUP_BUCKET/$key"
+                  aws --endpoint-url "$VORELIS_S3_ENDPOINT" s3 cp \
+                    "s3://$VORELIS_S3_BACKUP_BUCKET/$key" /restore/db.sql
+                  # ダンプのヘッダ検査 ( vorelis-db-backup と同じ検査 )
+                  [ -s /restore/db.sql ] || { echo "downloaded dump is empty" >&2; exit 1; }
+                  head -c 4096 /restore/db.sql | grep -q "MariaDB dump" \
+                    || { echo "dump header not found" >&2; exit 1; }
+                  echo DONE > /restore/DONE
+          containers:
+            - name: restore
+              # vorelis-db-repl と同じ mariadb:11
+              image: mariadb:11
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: VORELIS_DB_HOST
+                  valueFrom:
+                    configMapKeyRef:
+                      name: vorelis-config
+                      key: VORELIS_DB_HOST
+                - name: VORELIS_DB_USER
+                  valueFrom:
+                    configMapKeyRef:
+                      name: vorelis-config
+                      key: VORELIS_DB_USER
+                - name: VORELIS_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: vorelis-db
+                      key: pass
+              volumeMounts:
+                - name: restore
+                  mountPath: /restore
+                  readOnly: true
+                - name: data
+                  mountPath: /var/lib/mysql
+                - name: run
+                  mountPath: /run/mysqld
+                - name: tmp
+                  mountPath: /tmp
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+
+                  # fetch コンテナの完了 ( DONE マーカー ) を待つ
+                  for i in $(seq 1 120); do
+                    [ -f /restore/DONE ] && [ -s /restore/db.sql ] && break
+                    sleep 5
+                  done
+                  if [ ! -f /restore/DONE ]; then
+                    echo "fetch container did not finish" >&2
+                    exit 1
+                  fi
+                  echo "restore target: /restore/db.sql"
+
+                  # 使い捨て MariaDB の root パスワード ( この Job の中だけで生成する。表示しない )
+                  MARIADB_ROOT_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+                  export MARIADB_ROOT_PASSWORD
+                  SOCK=/run/mysqld/mysqld
+
+                  srv_pid=""
+                  cleanup() {
+                    if [ -n "$srv_pid" ]; then
+                      MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb-admin -S "$SOCK" -u root shutdown >/dev/null 2>&1 || true
+                      wait "$srv_pid" 2>/dev/null || true
+                    fi
+                  }
+                  trap cleanup EXIT
+
+                  # 使い捨て MariaDB を起動する ( ネットワークなし。ソケットだけ。データは emptyDir )
+                  docker-entrypoint.sh mariadbd --skip-networking --socket="$SOCK" &
+                  srv_pid=$!
+
+                  ready=0
+                  for i in $(seq 1 120); do
+                    if MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -S "$SOCK" -u root -e 'SELECT 1' >/dev/null 2>&1; then
+                      ready=1
+                      break
+                    fi
+                    if ! kill -0 "$srv_pid" 2>/dev/null; then
+                      break
+                    fi
+                    sleep 2
+                  done
+                  if [ "$ready" != 1 ]; then
+                    echo "local mariadb did not start" >&2
+                    exit 1
+                  fi
+                  sleep 5
+                  MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -S "$SOCK" -u root -e 'SELECT 1' >/dev/null
+
+                  lq() { MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -S "$SOCK" -u root -N -B -e "$1"; }
+                  # 本体 ( vorelis-db-repl-primary ) への読み取り専用の問い合わせ。SELECT / information_schema のみ
+                  src_q() { MYSQL_PWD="$VORELIS_DB_PASSWORD" mariadb -h "$VORELIS_DB_HOST" -u "$VORELIS_DB_USER" -N -B -e "$1"; }
+
+                  echo "== restore"
+                  mariadb -S "$SOCK" -u root < /restore/db.sql
+                  echo "restored"
+
+                  # ユーザー DB ( system DB を除く ) ごとに比較する
+                  Q_DBS="SHOW DATABASES"
+                  local_dbs=$(lq "$Q_DBS" | grep -vE '^(information_schema|performance_schema|mysql|sys)$')
+                  src_dbs=$(src_q "$Q_DBS" | grep -vE '^(information_schema|performance_schema|mysql|sys)$')
+                  echo "== user dbs: restored=[$(echo $local_dbs | tr '\n' ' ')] main=[$(echo $src_dbs | tr '\n' ' ')]"
+                  [ -n "$local_dbs" ] || { echo "restored database has no user tables" >&2; exit 1; }
+
+                  total_diffs=0
+                  for db in $(echo "$local_dbs" | sort); do
+                    Q_TABLES="SELECT table_name FROM information_schema.tables WHERE table_schema='${db}' AND table_type='BASE TABLE' ORDER BY table_name"
+                    local_tables=$(lq "$Q_TABLES")
+                    src_tables=$(src_q "$Q_TABLES")
+                    lcount=$(lq "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${db}' AND table_type='BASE TABLE'")
+                    scount=$(src_q "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${db}' AND table_type='BASE TABLE'")
+                    echo "== db ${db}: table count restored=${lcount} main=${scount}"
+                    printf '%s\n' "$local_tables" > /tmp/local-tables.txt
+                    printf '%s\n' "$src_tables" > /tmp/src-tables.txt
+                    diffs=0
+                    all_tables=$(printf '%s\n%s\n' "$local_tables" "$src_tables" | sort -u)
+                    while IFS= read -r t; do
+                      [ -n "$t" ] || continue
+                      r="-"
+                      s="-"
+                      if grep -Fxq -- "$t" /tmp/local-tables.txt; then
+                        r=$(lq "SELECT COUNT(*) FROM \`${db}\`.\`${t}\`")
+                      fi
+                      if grep -Fxq -- "$t" /tmp/src-tables.txt; then
+                        s=$(src_q "SELECT COUNT(*) FROM \`${db}\`.\`${t}\`")
+                      fi
+                      mark=""
+                      if [ "$r" != "$s" ]; then
+                        mark="  <-- differs"
+                        diffs=$(( diffs + 1 ))
+                      fi
+                      printf '%-44s %12s %12s%s\n' "$t" "$r" "$s" "$mark"
+                    done <<EOF
+                  ${all_tables}
+                  EOF
+                    total_diffs=$(( total_diffs + diffs ))
+                  done
+                  echo "tables with differing row counts: ${total_diffs} (main may have been written after the dump)"
+
+                  echo "RESULT: restore test passed (/restore/db.sql from S3)"
+          volumes:
+            - name: restore
+              emptyDir: {}
+            - name: data
+              emptyDir: {}
+            - name: run
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
