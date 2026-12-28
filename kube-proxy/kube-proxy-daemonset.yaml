@@ -1,0 +1,97 @@
+# kube-proxy (kube-system) の DaemonSet を GitOps 管理下に置く。
+#
+# kubeadm が作成する標準の DaemonSet `kube-proxy` を GitOps 化する。
+# これまで ArgoCD 管理外で、kubeadm upgrade 時に設定が上書きされる恐れがあった。
+# 内容は 2026-12-28 時点のクラスタ実体 (kubectl get ds -n kube-system kube-proxy) を正とする。
+#
+# 重要:
+# - この DaemonSet の pod テンプレートが変わると全 8 ノードで kube-proxy がローリング
+#   再起動し、iptables/ipvs の再編が走る。adopt 時は実体と完全一致させて再起動を避けている。
+# - 実体に付いていた `kubectl.kubernetes.io/restartedAt` annotation も pin している。
+#   手動で `kubectl rollout restart` すると ArgoCD がこの値に戻してしまうため、
+#   再起動したい場合はこの値 (または下記 pod template の他のフィールド) を変更して
+#   コミットすること。
+# - image は kubeadm v1.35.12 のバンドル版。kubeadm を上げたら追従させること。
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kube-proxy
+  namespace: kube-system
+  labels:
+    k8s-app: kube-proxy
+spec:
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      k8s-app: kube-proxy
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        k8s-app: kube-proxy
+      # 2026-12-24T20:56:25Z に手動で kubectl rollout restart された際の値。
+      # 実体と完全一致させて adopt 時のローリング更新 (iptables 再編) を避けるため
+      # そのまま pin している。kube-proxy を再起動したい場合は手動 rollout restart
+      # ではなく、この値を変更してコミットすること。
+      annotations:
+        kubectl.kubernetes.io/restartedAt: "2026-12-24T20:56:25Z"
+    spec:
+      serviceAccountName: kube-proxy
+      # serviceAccount は serviceAccountName のエイリアス。実体を完全一致させるため
+      # 明示している。
+      serviceAccount: kube-proxy
+      hostNetwork: true
+      dnsPolicy: ClusterFirst
+      priorityClassName: system-node-critical
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      terminationGracePeriodSeconds: 30
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - operator: Exists
+      securityContext: {}
+      containers:
+        - name: kube-proxy
+          image: registry.k8s.io/kube-proxy:v1.35.12
+          imagePullPolicy: IfNotPresent
+          command:
+            - /usr/local/bin/kube-proxy
+            - --config=/var/lib/kube-proxy/config.conf
+            - --hostname-override=$(NODE_NAME)
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: spec.nodeName
+          resources: {}
+          securityContext:
+            privileged: true
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - name: kube-proxy
+              mountPath: /var/lib/kube-proxy
+            - name: xtables-lock
+              mountPath: /run/xtables.lock
+            - name: lib-modules
+              mountPath: /lib/modules
+              readOnly: true
+      volumes:
+        - name: kube-proxy
+          configMap:
+            name: kube-proxy
+            defaultMode: 420
+        - name: xtables-lock
+          hostPath:
+            path: /run/xtables.lock
+            type: FileOrCreate
+        - name: lib-modules
+          hostPath:
+            path: /lib/modules
+            type: ""

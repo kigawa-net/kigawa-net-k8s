@@ -1,0 +1,17 @@
+# kube-proxy (kube-system) の RoleBinding `kube-proxy` を GitOps 管理下に置く。
+#
+# kubeadm が作成する RoleBinding をそのまま dump したものを正とする。
+# Role `kube-proxy` を Group `system:bootstrappers:kubeadm:default-node-token` に束縛する。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kube-proxy
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kube-proxy
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: system:bootstrappers:kubeadm:default-node-token
