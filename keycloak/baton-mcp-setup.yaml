@@ -10,6 +10,9 @@
 #   - クライアント 12 件（opencode / baton / baton-mcp / velink / velink-desktop /
 #     step-ca / fomage / mcp-server / open-webui / litellm-ui / keruta / account-console）
 #   - baton-mcp の audience mapper（aud に baton を含める）
+#   - baton:audience クライアントスコープ（aud に https://baton.kigawa.net/mcp を付け、
+#     RFC 8707 resource-indicators の MCP URL バインド用。realm デフォルト + 既存 MCP クライアント）
+#   - baton クライアント属性 resource_url=https://baton.kigawa.net/mcp
 #   - CIMD（Client ID Metadata Document）の client profile `cimd-profile` と
 #     client policy `cimd-policy`（claude.ai / vscode.dev / chatgpt.com の URL 形
 #     client_id を認可リクエスト時に metadata 取得で処理する。
@@ -164,6 +167,70 @@ spec:
                       -H "$AUTH" -H "Content-Type: application/json" -d "$BODY")
                     echo "cimd-policy: upserted ($code)"
                     [ "$code" = "204" ] || { echo "pol resp: $(head -c 300 /tmp/pol-resp)"; exit 1; }
+                  fi
+                  # --- 6) baton:audience スコープ（RFC 8707 resource-indicators 用の aud 付与） ---
+                  # resource-indicators 有効時、resource=https://baton.kigawa.net/mcp の
+                  # トークン発行には aud に同じ URL が含まれる必要がある。CIMD は executor が
+                  # 自動付与するが DCR / 静的クライアントには付かないため、realm デフォルトの
+                  # スコープで補う（新規クライアントに継承、既存 MCP クライアントには個別付与）。
+                  SCOPE_ID=$(curl -sk "$KC_URL/admin/realms/$REALM/client-scopes" -H "$AUTH" \
+                    | jq -r '[.[] | select(.name == "baton:audience")][0].id // empty')
+                  SCOPE_MAPPER='{"name":"baton-resource-audience","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","consentRequired":false,"config":{"included.custom.audience":"https://baton.kigawa.net/mcp","access.token.claim":"true","id.token.claim":"false","introspection.token.claim":"true"}}'
+                  if [ -z "$SCOPE_ID" ]; then
+                    BODY='{"name":"baton:audience","description":"aud=https://baton.kigawa.net/mcp for MCP resource indicators","protocol":"openid-connect","attributes":{"include.in.token.scope":"false","display.on.consent.screen":"false"}}'
+                    code=$(curl -sk -o /tmp/scope-resp -w '%{http_code}' -X POST "$KC_URL/admin/realms/$REALM/client-scopes" \
+                      -H "$AUTH" -H "Content-Type: application/json" -d "$BODY")
+                    echo "baton:audience: created ($code)"
+                    [ "$code" = "201" ] || { echo "scope resp: $(head -c 300 /tmp/scope-resp)"; exit 1; }
+                    SCOPE_ID=$(curl -sk "$KC_URL/admin/realms/$REALM/client-scopes" -H "$AUTH" \
+                      | jq -r '[.[] | select(.name == "baton:audience")][0].id // empty')
+                  else
+                    echo "baton:audience: ok"
+                  fi
+                  [ -n "$SCOPE_ID" ] || { echo "ERROR: baton:audience scope id missing"; exit 1; }
+                  CUR_M=$(curl -sk "$KC_URL/admin/realms/$REALM/client-scopes/$SCOPE_ID/protocol-mappers/models" -H "$AUTH" \
+                    | jq -c '[.[] | select(.name == "baton-resource-audience")][0] // empty')
+                  if [ -z "$CUR_M" ]; then
+                    code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$KC_URL/admin/realms/$REALM/client-scopes/$SCOPE_ID/protocol-mappers/models" \
+                      -H "$AUTH" -H "Content-Type: application/json" -d "$SCOPE_MAPPER")
+                    echo "baton:audience mapper: created ($code)"
+                  else
+                    echo "baton:audience mapper: ok"
+                  fi
+
+                  HAS_DEF=$(curl -sk "$KC_URL/admin/realms/$REALM/default-default-client-scopes" -H "$AUTH" \
+                    | jq --arg id "$SCOPE_ID" '[.[] | select(.id == $id)] | length')
+                  if [ "$HAS_DEF" = "0" ]; then
+                    code=$(curl -sk -o /dev/null -w '%{http_code}' -X PUT "$KC_URL/admin/realms/$REALM/default-default-client-scopes/$SCOPE_ID" -H "$AUTH")
+                    echo "baton:audience realm-default: added ($code)"
+                  else
+                    echo "baton:audience realm-default: ok"
+                  fi
+
+                  curl -sk "$KC_URL/admin/realms/$REALM/clients?max=500" -H "$AUTH" \
+                    | jq -r '.[] | select((.clientId | test("^https?://") or test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) or .clientId == "baton-mcp") | "\(.id) \(.clientId)"' \
+                    | while read -r CID CNAME; do
+                        if curl -sk "$KC_URL/admin/realms/$REALM/clients/$CID/default-client-scopes" -H "$AUTH" \
+                          | jq -e --arg n "baton:audience" 'any(.[]; .name == $n)' >/dev/null; then
+                          continue
+                        fi
+                        code=$(curl -sk -o /dev/null -w '%{http_code}' -X PUT "$KC_URL/admin/realms/$REALM/clients/$CID/default-client-scopes/$SCOPE_ID" -H "$AUTH")
+                        echo "baton:audience client: added ($CNAME, $code)"
+                      done
+
+                  # --- 7) baton クライアントの resource_url（RFC 8707） ---
+                  BATON_CLIENT=$(curl -sk "$KC_URL/admin/realms/$REALM/clients?clientId=baton" -H "$AUTH" | jq -c '.[0] // empty')
+                  if [ -n "$BATON_CLIENT" ]; then
+                    BID=$(printf '%s' "$BATON_CLIENT" | jq -r '.id')
+                    CUR_URL=$(printf '%s' "$BATON_CLIENT" | jq -r '.attributes.resource_url // empty')
+                    if [ "$CUR_URL" != "https://baton.kigawa.net/mcp" ]; then
+                      BODY=$(printf '%s' "$BATON_CLIENT" | jq -c '.attributes = ((.attributes // {}) + {resource_url:"https://baton.kigawa.net/mcp"})')
+                      code=$(curl -sk -o /dev/null -w '%{http_code}' -X PUT "$KC_URL/admin/realms/$REALM/clients/$BID" \
+                        -H "$AUTH" -H "Content-Type: application/json" -d "$BODY")
+                      echo "baton resource_url: set ($code)"
+                    else
+                      echo "baton resource_url: ok"
+                    fi
                   fi
                   echo "reconcile done"
               volumeMounts:
