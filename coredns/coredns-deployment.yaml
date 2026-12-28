@@ -14,6 +14,14 @@
 #   (kubectl get deployment -n kube-system coredns -o json)。
 #   Pod テンプレート (spec.template) が完全に同一なので、adopt 時に Pod が
 #   再起動することはない。
+# - 2026-12-28: 2026-12-20〜24 の kubeadm upgrade が CoreDNS を v1.13.1
+#   (kubeadm v1.35.12 のバンドル版) に更新したが、Git が v1.11.1 のままだった
+#   ため ArgoCD が v1.11.1 に巻き戻していた (ReplicaSet 履歴で確認)。
+#   kubeadm のバンドル版に合わせて image を v1.13.1 にし、ports
+#   (liveness-probe 8080 / readiness-probe 8181) と probe の名前参照も
+#   kubeadm テンプレートへ追従させた。
+#   ※ 今後 kubeadm を上げた際は、kubeadm バンドルの CoreDNS バージョンに
+#     ここを追従させること (放置すると ArgoCD が kubeadm の更新を旧版へ戻す)。
 #
 # API サーバ/kubelet がデフォルトとして埋めるフィールド
 # (revisionHistoryLimit / progressDeadlineSeconds / restartPolicy / schedulerName /
@@ -99,7 +107,12 @@ spec:
           key: node-role.kubernetes.io/control-plane
       containers:
         - name: coredns
-          image: registry.k8s.io/coredns/coredns:v1.11.1
+          # kubeadm v1.35.12 のバンドル版に合わせる。
+          # (kubeadm config images list --kubernetes-version v1.35.12)
+          # kubeadm upgrade は CoreDNS を kubeadm バンドル版へ更新するが、
+          # ここを古いままにすると ArgoCD がその更新を旧版へ巻き戻してしまう。
+          # kubeadm を上げたらこの image も追従させること。
+          image: registry.k8s.io/coredns/coredns:v1.13.1
           imagePullPolicy: IfNotPresent
           args:
             - -conf
@@ -114,6 +127,13 @@ spec:
             - name: metrics
               containerPort: 9153
               protocol: TCP
+            # kubeadm v1.35.12 (CoreDNS v1.13.1) のテンプレートに合わせて追加。
+            - name: liveness-probe
+              containerPort: 8080
+              protocol: TCP
+            - name: readiness-probe
+              containerPort: 8181
+              protocol: TCP
           resources:
             limits:
               memory: 170Mi
@@ -123,7 +143,7 @@ spec:
           livenessProbe:
             httpGet:
               path: /health
-              port: 8080
+              port: liveness-probe
               scheme: HTTP
             initialDelaySeconds: 60
             periodSeconds: 10
@@ -133,7 +153,7 @@ spec:
           readinessProbe:
             httpGet:
               path: /ready
-              port: 8181
+              port: readiness-probe
               scheme: HTTP
             periodSeconds: 10
             timeoutSeconds: 1
