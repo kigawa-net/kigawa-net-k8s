@@ -1,0 +1,22 @@
+# fortis-ha のリーダー不在アラート。
+# /ready はリーダーだけ 200 なので、kube_pod_status_ready(condition="true") が
+# 全 pod で 0 の状態が続いたらリーダー不在（＝KV が使えない状態）。
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: fortis-alerts
+  namespace: kigawa-net-fortis
+  labels:
+    release: prometheus-helm
+spec:
+  groups:
+    - name: fortis
+      rules:
+        - alert: FortisNoLeader
+          expr: max(kube_pod_status_ready{namespace="kigawa-net-fortis",condition="true",pod=~"fortis-ha-[0-2]"}) == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "fortis-ha にリーダーがいない（全 pod が NotReady）"
+            description: "Raft リーダーが 5 分以上不在。/ready はリーダーのみ 200 の設計。fortis-leader-watchdog が 5 分で pod を再作成するが、実ログは FORTIS_RAFT_LOG=true で詳細化できる。"

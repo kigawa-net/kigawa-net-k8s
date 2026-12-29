@@ -1,0 +1,94 @@
+# fortis-ha のリーダー不在が続いたとき、Pod を再作成して選挙・接続をやり直させる。
+#
+# 2026-12-24〜28 に 3 台とも /ready 503 のまま term だけ上がり続け（各ノードが
+# votedFor=self）、4 日間自動回復しなかった。Pod を再作成すると復旧した。
+# /ready はリーダーだけ 200 になる設計なので、全 Pod が NotReady の状態が
+# 5 分以上続いたら全 Pod を削除する（StatefulSet が作り直す）。
+# 通常のリーダー交代は数秒〜十数秒なので、この watchdog は発動しない。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fortis-leader-watchdog
+  namespace: kigawa-net-fortis
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fortis-leader-watchdog
+  namespace: kigawa-net-fortis
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fortis-leader-watchdog
+  namespace: kigawa-net-fortis
+subjects:
+  - kind: ServiceAccount
+    name: fortis-leader-watchdog
+    namespace: kigawa-net-fortis
+roleRef:
+  kind: Role
+  name: fortis-leader-watchdog
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fortis-leader-watchdog
+  namespace: kigawa-net-fortis
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 300
+      activeDeadlineSeconds: 120
+      backoffLimit: 0
+      template:
+        spec:
+          serviceAccountName: fortis-leader-watchdog
+          restartPolicy: Never
+          containers:
+            - name: watchdog
+              image: bitnami/kubectl:latest
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  NS=kigawa-net-fortis
+                  MIN_AGE=300
+                  now=$(date +%s)
+                  count=0
+                  all_old=1
+                  for pod in $(kubectl -n "$NS" get pods -l app=fortis-ha -o name); do
+                    count=$((count + 1))
+                    ready=$(kubectl -n "$NS" get "$pod" -o jsonpath='{range .status.conditions[?(@.type=="Ready")]}{.status}{end}')
+                    if [ "$ready" = "True" ]; then
+                      echo "$pod is ready (leader); nothing to do"
+                      exit 0
+                    fi
+                    ts=$(kubectl -n "$NS" get "$pod" -o jsonpath='{range .status.conditions[?(@.type=="Ready")]}{.lastTransitionTime}{end}')
+                    if [ -z "$ts" ]; then
+                      ts=$(kubectl -n "$NS" get "$pod" -o jsonpath='{.metadata.creationTimestamp}')
+                    fi
+                    epoch=$(date -d "$ts" +%s)
+                    age=$((now - epoch))
+                    echo "$pod not ready for ${age}s (since $ts)"
+                    if [ "$age" -lt "$MIN_AGE" ]; then
+                      all_old=0
+                    fi
+                  done
+                  if [ "$count" -eq 0 ]; then
+                    echo "no fortis-ha pods found"
+                    exit 0
+                  fi
+                  if [ "$all_old" = "1" ]; then
+                    echo "no fortis-ha leader for >= ${MIN_AGE}s; recreating pods"
+                    kubectl -n "$NS" delete pod -l app=fortis-ha --wait=false
+                  fi
