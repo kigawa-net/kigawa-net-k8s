@@ -40,6 +40,14 @@ RUN apt-get update && \
         maas-region-api && \
     rm -rf /var/lib/apt/lists/*
 
+# maas-agent ( Temporal worker ) の poller が frontend の既定同時数上限に達し、
+# "namespace concurrent poller limit exceeded" の WRN が継続するため上限を緩和する。
+# regiond は起動のたびにこのテンプレートから production-dynamic.yaml を
+# atomic_write(overwrite=True) で再生成する ( RegionTemporalService._configure() ) ので、
+# イメージ側のテンプレートに書くのが恒久対応になる ( 2026-12-28 調査 )。
+RUN printf '\nfrontend.namespaceCount:\n  - value: 5000\n' >> \
+      /usr/lib/python3/dist-packages/maasserver/templates/temporal/production-dynamic.yaml.template
+
 COPY maas/docker/entrypoint-region.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
