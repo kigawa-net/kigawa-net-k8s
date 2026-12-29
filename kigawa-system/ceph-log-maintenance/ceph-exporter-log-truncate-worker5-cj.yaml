@@ -6,6 +6,11 @@ spec:
   # Rookのlog-collector(logCollector.enabled)がceph-exporterのログだけ
   # ローテーション対象に含めない既知バグ(rook/rook#14434, 未解決)への回避策。
   # 上流で修正されるまで、定期的にサイズ超過分をtruncateして肥大化を防ぐ。
+  # k8s-worker5 は Ceph RBD の I/O 飽和のため GitOps で cordon 中
+  # (kigawa01/k8s-system の system/k8s-worker5-node-cordon.yml、k8s-system#271)。
+  # nodeSelector 固定のこの CronJob は cordon 中スケジュールできず毎日失敗するので
+  # suspend する。worker5 の cordon 解除 PR のときに false に戻すこと。
+  suspend: true
   schedule: "0 3 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
