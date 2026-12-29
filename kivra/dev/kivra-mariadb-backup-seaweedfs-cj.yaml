@@ -1,0 +1,136 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kivra-mariadb-backup-seaweedfs
+  namespace: kigawa-net-kivra-dev
+  labels:
+    app: kivra-mariadb-backup-seaweedfs
+spec:
+  schedule: "15 3 * * *"
+  timeZone: "Asia/Tokyo"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: kivra-mariadb-backup-seaweedfs
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: backup
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            - name: retention-script
+              configMap:
+                name: kivra-seaweedfs-retention
+                defaultMode: 0555
+          initContainers:
+            - name: dump
+              image: mariadb:11@sha256:79d59758afc91b89b120b0a8904d637f5a3b3e1c4900f29b740d6d46c72fef68
+              env:
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef:
+                      name: kivra-db-backup
+                      key: pass
+                - name: HOME
+                  value: /tmp
+
+              command: ["/bin/bash", "-ec"]
+              args:
+                - |
+                  set -euo pipefail
+                  echo "dump start"
+                  mariadb-dump -h kivra-db -P 3306 -u kivra-backup \
+                    --single-transaction --routines --triggers --events \
+                    --databases kivra | gzip -c > /backup/db.sql.gz
+                  test -s /backup/db.sql.gz
+                  gzip -t /backup/db.sql.gz
+                  last="$(gzip -dc /backup/db.sql.gz | tail -n 2)"
+                  case "$last" in
+                    *"-- Dump completed"*) ;;
+                    *) echo "dump is incomplete: no completion marker" >&2; exit 1 ;;
+                  esac
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests: { memory: "128Mi", cpu: "50m" }
+                limits: { memory: "512Mi", cpu: "500m" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 999
+                capabilities:
+                  drop: [ALL]
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.31.15
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  export HOME=/tmp
+                  mkdir -p "$HOME/.aws"
+                  export AWS_CONFIG_FILE="$HOME/.aws/config"
+                  printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
+                  test -s /backup/db.sql.gz || { echo "dump is empty" >&2; exit 1; }
+                  gzip -t /backup/db.sql.gz
+                  ts="$(date -u +%Y%m%d-%H%M%S)"
+                  key="db/$(date -u +%Y/%m/%d)/kivra-${ts}.sql.gz"
+                  aws --endpoint-url "$S3_ENDPOINT" s3 cp /backup/db.sql.gz "s3://$S3_BUCKET/$key"
+                  echo "uploaded s3://$S3_BUCKET/$key"
+                  export RETENTION_ENDPOINT="$S3_ENDPOINT"
+                  export RETENTION_BUCKET="$S3_BUCKET"
+                  export RETENTION_PREFIX="db/"
+                  /scripts/retention.sh
+              env:
+                - name: S3_ENDPOINT
+                  value: http://seaweedfs-s3.kigawa-system-seaweedfs.svc.cluster.local:8333
+                - name: S3_BUCKET
+                  value: kivra-backups
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: seaweedfs-s3, key: access-key } }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom: { secretKeyRef: { name: seaweedfs-s3, key: secret-key } }
+                - name: AWS_DEFAULT_REGION
+                  value: us-east-1
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                - name: retention-script
+                  mountPath: /scripts
+                  readOnly: true
+              resources:
+                requests: { memory: "128Mi", cpu: "50m" }
+                limits: { memory: "256Mi", cpu: "300m" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 999
+                capabilities:
+                  drop: [ALL]
