@@ -233,14 +233,24 @@ for k in id_ed25519 id_rsa; do
 done
 if [ -d "$HOME/.ssh/key" ] && ls "$HOME/.ssh/key"/id_* >/dev/null 2>&1; then
   if ! grep -qs 'ssh/key' "$HOME/.ssh/config" 2>/dev/null; then
-    cat >> "$HOME/.ssh/config" <<'EOF'
-Host *
-    IdentityFile ~/.ssh/key/id_ed25519
-    IdentityFile ~/.ssh/key/id_rsa
-    StrictHostKeyChecking accept-new
-EOF
+    {
+      echo 'Host *'
+      for _k in id_ed25519 id_rsa; do
+        [ -s "$HOME/.ssh/key/$_k" ] && echo "    IdentityFile ~/.ssh/key/$_k"
+      done
+      echo '    StrictHostKeyChecking accept-new'
+    } >> "$HOME/.ssh/config"
     chmod 600 "$HOME/.ssh/config"
   fi
+fi
+
+# tailnet の PC（main 経由の ProxyJump）。設定の正本は config/ssh/config。
+_pcssh="$HOME/.config/opencode/ssh/config"
+if [ -s "$_pcssh" ] && ! grep -qs '^# baton-tailnet-pcs$' "$HOME/.ssh/config" 2>/dev/null; then
+  mkdir -p "$HOME/.ssh"
+  { printf '\n# baton-tailnet-pcs\n'; cat "$_pcssh"; } >> "$HOME/.ssh/config"
+  chmod 600 "$HOME/.ssh/config"
+  echo "ssh config <- tailnet-pcs"
 fi
 
 if [ "${1:-}" = "status" ]; then
