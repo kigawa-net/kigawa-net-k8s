@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: relay
-          image: harbor.kigawa.net/private/agent-relay:main-71e65c665c5905e1f0ef64f0afce945d74c2775a@sha256:50128d3326465b345d82c05f2999dcc0a81b0097e10a177e2ebbe27893d1913b
+          image: harbor.kigawa.net/private/agent-relay:main-065f571a5bb70f64eb8bd949050d868119249464@sha256:915385c555f2de28f975375eee40d3c67d149a55b654b5355818ba191a5f8c60
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -45,6 +45,24 @@ spec:
               value: "30"
             - name: RELAY_HOSTS
               value: agent-relay.kigawa.net,agent-relay.kigawa.net:443,agent-relay.kigawa.net:80,127.0.0.1:*,localhost:*
+            - name: RELAY_AUTH_MODE
+              value: hybrid
+            - name: OAUTH_ISSUER
+              value: https://user.kigawa.net/realms/kigawa-net
+            - name: OAUTH_AUDIENCE
+              value: https://agent-relay.kigawa.net/mcp
+            - name: OAUTH_REQUIRED_SCOPE
+              value: agent-relay
+            - name: OAUTH_CHATGPT_CLIENT_ID
+              value: agent-relay-chatgpt
+            - name: OAUTH_MUSE_CLIENT_ID
+              value: agent-relay-muse
+            - name: OAUTH_OWNER_SUB
+              value: b6274612-f4d8-45a0-8bd2-8b99fd088d02
+            - name: OAUTH_RESOURCE_METADATA_URL
+              value: https://agent-relay.kigawa.net/.well-known/oauth-protected-resource/mcp
+            - name: OAUTH_ALLOWED_ALGS
+              value: RS256
             - name: DOT_TOKEN
               valueFrom:
                 secretKeyRef:
