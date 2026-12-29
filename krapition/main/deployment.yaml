@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: krapition-web
+  namespace: kigawa-net-krapition
+  labels:
+    app: krapition-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: krapition-web
+  template:
+    metadata:
+      labels:
+        app: krapition-web
+    spec:
+      imagePullSecrets:
+        - name: harbor-registry
+      containers:
+        - name: web
+          image: harbor.kigawa.net/private/krapition-web:main-219c6cd7c8e704c4dc9da96b5f68693bf7c7738d
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      restartPolicy: Always

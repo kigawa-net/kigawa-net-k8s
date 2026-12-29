@@ -62,6 +62,7 @@ spec:
                     mcp-growi
                     kigawa-net-velink
                     kigawa-net-el-6
+                    kigawa-net-krapition
                 - name: DYNAMIC_NAMESPACE_PATTERNS
                   value: |
                     ^platform-lipl-dev-pr-[0-9]+$
