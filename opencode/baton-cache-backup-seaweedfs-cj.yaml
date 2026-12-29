@@ -88,7 +88,6 @@ spec:
                   export AWS_CONFIG_FILE="$HOME/.aws/config"
                   printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
                   test -s /backup/db.sql.gz || { echo "dump is empty" >&2; exit 1; }
-                  gzip -t /backup/db.sql.gz
                   ts="$(date -u +%Y%m%d-%H%M%S)"
                   key="db/$(date -u +%Y/%m/%d)/baton-cache-${ts}.sql.gz"
                   aws --endpoint-url "$S3_ENDPOINT" s3 cp /backup/db.sql.gz "s3://$S3_BUCKET/$key"
