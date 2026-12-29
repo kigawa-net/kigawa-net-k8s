@@ -35,6 +35,33 @@ roleRef:
   name: fortis-leader-watchdog
   apiGroup: rbac.authorization.k8s.io
 ---
+# recl は fortis ノードへの QUIC 接続を保持するため、watchdog が fortis の Pod を
+# 再作成したあとは recl も再作成して新しい接続を張らせる（旧接続のままだと
+# storage_unavailable が続くことを 2026-12-29 に確認した）。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fortis-leader-watchdog-recl
+  namespace: kigawa-net-recl
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fortis-leader-watchdog-recl
+  namespace: kigawa-net-recl
+subjects:
+  - kind: ServiceAccount
+    name: fortis-leader-watchdog
+    namespace: kigawa-net-fortis
+roleRef:
+  kind: Role
+  name: fortis-leader-watchdog-recl
+  apiGroup: rbac.authorization.k8s.io
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -91,4 +118,5 @@ spec:
                   if [ "$all_old" = "1" ]; then
                     echo "no fortis-ha leader for >= ${MIN_AGE}s; recreating pods"
                     kubectl -n "$NS" delete pod -l app=fortis-ha --wait=false
+                    kubectl -n kigawa-net-recl delete pod -l app=recl --wait=false
                   fi
