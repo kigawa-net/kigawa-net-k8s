@@ -1,0 +1,217 @@
+# Fortis バックアップの SeaweedFS 並行運用ジョブ（Issue #980）。
+#
+# - 既存の fortis-backup-cj / fortis-backup-pvc / RGW / R2 は削除・変更しない。
+#   これは並行運用用の別ジョブで、毎日 04:00 JST に独立してダンプを作る。
+# - ダンプは SeaweedFS S3（bucket fortis-backups, replication 001）と、
+#   継続してクラスタ外 Cloudflare R2（既存 Secret fortis-r2）の両方へアップロードする。
+# - アップロード後に GFS 世代管理（日次 7 + 週次 4 + 月次 12）を適用する。
+# - 必要な Secret:
+#     kigawa-net-fortis/seaweedfs-s3  key: access-key, secret-key
+#   （BWS を正本として手動作成。平文を Git に置かないこと）
+# - S3 認証情報が未投入の間は Job が失敗するので、投入・確認後に有効化する。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fortis-backup-seaweedfs-cj
+  namespace: kigawa-net-fortis
+  labels:
+    app: fortis-backup-seaweedfs
+spec:
+  schedule: "0 4 * * *"
+  timeZone: Asia/Tokyo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 5400
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: fortis-backup-seaweedfs
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: harbor-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: backup
+              emptyDir: {}
+            - name: client-tls
+              secret:
+                secretName: fortis-backup-client-tls
+            - name: tmp
+              emptyDir: {}
+            - name: retention-script
+              configMap:
+                name: fortis-seaweedfs-retention
+                defaultMode: 0555
+          initContainers:
+            - name: backup
+              image: harbor.kigawa.net/library/fortis-server:latest
+              imagePullPolicy: Always
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  final="/backup/fortis-${ts}.jsonl"
+                  export FORTIS_BACKUP_OUTPUT="$final"
+                  trap 'rm -f "$final" "${final}.partial"' EXIT
+
+                  echo "dump start -> ${final}"
+                  ok=0
+                  deadline=$(( $(date +%s) + 2400 ))
+                  while :; do
+                    for n in 0 1 2; do
+                      N="fortis-ha-$n"
+                      echo "trying ${N}..."
+                      if FORTIS_NODES="${N}=${N}.fortis-headless.kigawa-net-fortis.svc.cluster.local:7443" \
+                         FORTIS_NODE_ID="${N}" \
+                         /opt/fortis-backup/bin/backup backup; then
+                        ok=1
+                        break
+                      fi
+                      echo "backup via ${N} failed" >&2
+                      rm -f "$final" "${final}.partial"
+                      sleep 10
+                    done
+                    if [ "$ok" -eq 1 ]; then break; fi
+                    if [ "$(date +%s)" -ge "$deadline" ]; then break; fi
+                    echo "no leader yet, retrying in 30s" >&2
+                    sleep 30
+                  done
+                  if [ "$ok" -ne 1 ]; then
+                    echo "backup failed on all 3 nodes (gave up after ~40m)" >&2
+                    exit 1
+                  fi
+                  test -s "$final"
+                  echo "saved $(stat -c %s "$final") bytes: ${final}"
+                  trap - EXIT
+              env:
+                - name: FORTIS_TLS_CERT
+                  value: /etc/fortis/client-tls/tls.crt
+                - name: FORTIS_TLS_KEY
+                  value: /etc/fortis/client-tls/tls.key
+                - name: FORTIS_TLS_CA
+                  value: /etc/fortis/client-tls/ca.crt
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: client-tls
+                  mountPath: /etc/fortis/client-tls
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 10001
+                capabilities:
+                  drop: [ALL]
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.31.15
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+
+                  export HOME=/tmp
+                  mkdir -p "$HOME/.aws"
+                  export AWS_CONFIG_FILE="$HOME/.aws/config"
+                  cat > "$AWS_CONFIG_FILE" <<'CFG'
+                  [default]
+                  s3 =
+                    addressing_style = path
+                  CFG
+
+                  latest="$(ls -t /backup/fortis-*.jsonl | head -n 1)"
+                  echo "uploading ${latest}"
+                  [ -s "$latest" ] || { echo "dump is empty" >&2; exit 1; }
+                  head -c 256 "$latest" | grep -q '"format":"fortis-backup/1"' \
+                    || { echo "dump header not found" >&2; exit 1; }
+
+                  base="$(basename "$latest")"
+                  day="$(date -u +%Y/%m/%d)"
+                  key="fortis/${day}/${base}"
+
+                  aws --endpoint-url "$S3_ENDPOINT" s3 cp "$latest" "s3://$S3_BUCKET/$key"
+                  echo "uploaded s3://$S3_BUCKET/$key"
+
+                  # R2 へも継続して複製（既存 fortis-backup-cj と同じ方針）
+                  AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+                  AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+                    aws --endpoint-url "$R2_ENDPOINT" s3 cp "$latest" "s3://$R2_BUCKET/$key"
+                  echo "uploaded r2://$R2_BUCKET/$key"
+
+                  export RETENTION_ENDPOINT="$S3_ENDPOINT"
+                  export RETENTION_BUCKET="$S3_BUCKET"
+                  export RETENTION_PREFIX="fortis/"
+                  /scripts/retention.sh
+              env:
+                - name: S3_ENDPOINT
+                  value: http://seaweedfs-s3.kigawa-system-seaweedfs.svc.cluster.local:8333
+                - name: S3_BUCKET
+                  value: fortis-backups
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: seaweedfs-s3, key: access-key } }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom: { secretKeyRef: { name: seaweedfs-s3, key: secret-key } }
+                - name: AWS_DEFAULT_REGION
+                  value: us-east-1
+                - name: R2_ENDPOINT
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: endpoint } }
+                - name: R2_BUCKET
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: bucket } }
+                - name: R2_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: access-key } }
+                - name: R2_SECRET_ACCESS_KEY
+                  valueFrom: { secretKeyRef: { name: fortis-r2, key: secret-key } }
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                - name: retention-script
+                  mountPath: /scripts
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 300m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 10001
+                capabilities:
+                  drop: [ALL]
