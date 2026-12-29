@@ -11,6 +11,12 @@ on:
 
 jobs:
   build-region:
+    # manifest 更新の push に GIT_TOKEN ではなく OIDC ブローカー ( kinfra の
+    # kigawa-net-app-token action ) で GitHub App の短命トークンを mint する。
+    # そのため id-token: write が必要 ( GIT_TOKEN は 401 で使えなくなっている )。
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/release.yml
     with:
       name: maas-region
@@ -19,4 +25,5 @@ jobs:
       repository: kigawa-net/kigawa-net-k8s
       dockerFile: maas/docker/Dockerfile_region
       yamlPath: '.spec.template.spec.containers[0].image'
+      useAppToken: true
     secrets: inherit
