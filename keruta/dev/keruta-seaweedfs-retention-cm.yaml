@@ -1,0 +1,134 @@
+# SeaweedFS 上の keruta MongoDB バックアップ に対する GFS 世代管理スクリプト。
+# 日次 7 + 週次 4 + 月次 12 を残す。
+#
+# 対象は prefix 配下の `mongo/YYYY/MM/DD/keruta-mongo-YYYYmmdd-HHMMSS.archive.gz` 形式のみ。
+# 解釈できないキー（他サービス・別形式）は触らない。
+# 同じ日付に複数のバックアップがある場合は、その日付の最新 1 件だけを日次候補にする。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keruta-seaweedfs-retention
+  namespace: kigawa-net-keruta-dev
+  labels:
+    app: keruta-mongo-backup-seaweedfs
+data:
+  retention.sh: |
+    #!/bin/bash
+    set -euo pipefail
+
+    ENDPOINT="${RETENTION_ENDPOINT:?RETENTION_ENDPOINT is required}"
+    BUCKET="${RETENTION_BUCKET:?RETENTION_BUCKET is required}"
+    PREFIX="${RETENTION_PREFIX:-mongo/}"
+    DAILY_KEEP="${RETENTION_DAILY_KEEP:-7}"
+    WEEKLY_KEEP="${RETENTION_WEEKLY_KEEP:-4}"
+    MONTHLY_KEEP="${RETENTION_MONTHLY_KEEP:-12}"
+    export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
+
+    # SeaweedFS は path-style でアクセスする。
+    export HOME="${HOME:-/tmp}"
+    mkdir -p "$HOME/.aws"
+    export AWS_CONFIG_FILE="$HOME/.aws/config"
+    cat > "$AWS_CONFIG_FILE" <<'CFG'
+    [default]
+    s3 =
+      addressing_style = path
+    CFG
+
+    tmpdir="$(mktemp -d)"
+    trap 'rm -rf "$tmpdir"' EXIT
+    raw="$tmpdir/raw"
+    objects="$tmpdir/objects"
+    candidates="$tmpdir/candidates"
+    by_day="$tmpdir/by_day"
+    desc="$tmpdir/desc"
+    keep="$tmpdir/keep"
+    keep_sorted="$tmpdir/keep_sorted"
+    : > "$objects"
+    : > "$candidates"
+
+    # --output text で 1 行 1 キー（空/None は下の prefix 判定で除外される）
+    aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 \
+      --bucket "$BUCKET" --prefix "$PREFIX" \
+      --query 'Contents[].Key' --output text > "$raw" 2>/dev/null || true
+
+    while IFS= read -r key; do
+      [ -n "$key" ] || continue
+      case "$key" in
+        "$PREFIX"*) ;;
+        *) continue ;;
+      esac
+      rest="${key#"$PREFIX"}"
+      ymd="$(printf '%s\n' "$rest" | sed -n 's#^\([0-9]\{4\}\)/\([0-9]\{2\}\)/\([0-9]\{2\}\)/.*#\1-\2-\3#p')"
+      [ -n "$ymd" ] || continue
+      printf '%s\n' "$key" >> "$objects"
+      printf '%s\t%s\n' "$ymd" "$key" >> "$candidates"
+    done < "$raw"
+
+    if [ ! -s "$candidates" ]; then
+      echo "retention: no managed objects under s3://$BUCKET/$PREFIX"
+      exit 0
+    fi
+
+    # 日付ごとに最新キーを 1 つ選び、日付昇順にする
+    sort -k1,1 -k2,2 "$candidates" | awk -F '\t' '{ last[$1] = $2 } END { for (d in last) print d "\t" last[d] }' | sort > "$by_day"
+    sort -r "$by_day" > "$desc"
+
+    today="$(date -u +%F)"
+    daily_cutoff="$(date -u -d "$today - $((DAILY_KEEP - 1)) days" +%F)"
+
+    # 日次: 直近 DAILY_KEEP 日（カレンダー日）
+    while IFS=$'\t' read -r d k; do
+      if [[ "$d" > "$daily_cutoff" || "$d" == "$daily_cutoff" ]]; then
+        printf '%s\n' "$k" >> "$keep"
+      fi
+    done < "$desc"
+
+    # 週次: 新しい週から数えて WEEKLY_KEEP 週分、各週の最新 1 件
+    seen=" "
+    n=0
+    while IFS=$'\t' read -r d k; do
+      wk="$(date -u -d "$d" +%G-%V)"
+      case "$seen" in
+        *" $wk "*) ;;
+        *)
+          seen="$seen$wk "
+          n=$((n + 1))
+          if [ "$n" -le "$WEEKLY_KEEP" ]; then
+            printf '%s\n' "$k" >> "$keep"
+          fi
+          if [ "$n" -ge "$WEEKLY_KEEP" ]; then break; fi
+          ;;
+      esac
+    done < "$desc"
+
+    # 月次: 新しい月から数えて MONTHLY_KEEP か月分、各月の最新 1 件
+    seen=" "
+    n=0
+    while IFS=$'\t' read -r d k; do
+      mo="${d:0:7}"
+      case "$seen" in
+        *" $mo "*) ;;
+        *)
+          seen="$seen$mo "
+          n=$((n + 1))
+          if [ "$n" -le "$MONTHLY_KEEP" ]; then
+            printf '%s\n' "$k" >> "$keep"
+          fi
+          if [ "$n" -ge "$MONTHLY_KEEP" ]; then break; fi
+          ;;
+      esac
+    done < "$desc"
+
+    sort -u "$keep" > "$keep_sorted"
+    total="$(wc -l < "$objects" | tr -d ' ')"
+    kept="$(wc -l < "$keep_sorted" | tr -d ' ')"
+    echo "retention: total=$total keep=$kept (daily=$DAILY_KEEP weekly=$WEEKLY_KEEP monthly=$MONTHLY_KEEP)"
+
+    while IFS= read -r key; do
+      [ -n "$key" ] || continue
+      if grep -Fxq -- "$key" "$keep_sorted"; then
+        continue
+      fi
+      echo "delete s3://$BUCKET/$key"
+      aws --endpoint-url "$ENDPOINT" s3 rm "s3://$BUCKET/$key" --only-show-errors
+    done < "$objects"
