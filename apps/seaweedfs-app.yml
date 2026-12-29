@@ -1,0 +1,271 @@
+# SeaweedFS バックアップ基盤（Issue #980）。
+# 公式 Helm chart 4.59.0 を ArgoCD で管理する。
+#
+# 配置・容量の判断:
+#   ノードローカル空きは worker3 以外が小さく（worker1 29.7G / worker4 42.8G）、
+#   worker5 は cordon 中、worker4 は DiskPressure の既往がある。hostPath は容量上限を
+#   掛けられないため、データはすべて Rook-Ceph RBD の PVC（初期容量を絞った構成）に置く。
+#   volume は 3 ノード(worker1/3/4)に 1 台ずつ分散し replication "001" を成立させる。
+#   Ceph は Rook 本体と同じ障害ドメインなので R2 への複製は必須で継続する。
+#
+# シークレット:
+#   BitwardenSecret CRD は 2026-12-17 の sm-operator 廃止で存在しない。
+#   s3.existingConfigSecret が参照する Secret `seaweedfs-s3-config`
+#   （key: seaweedfs_s3_config）は BWS を正本として手動作成する。平文は Git に置かない。
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: seaweedfs
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://seaweedfs.github.io/seaweedfs/helm
+    chart: seaweedfs
+    targetRevision: 4.59.0
+    helm:
+      releaseName: seaweedfs
+      valuesObject:
+        global:
+          seaweedfs:
+            createClusterRole: false
+            automountServiceAccountToken: false
+            enableSecurity: false
+            enableReplication: true
+            replicationPlacement: "001"
+            imagePullPolicy: IfNotPresent
+            loggingLevel: 1
+            tmpDir:
+              sizeLimit: 1Gi
+
+        master:
+          enabled: true
+          replicas: 3
+          volumeSizeLimitMB: 1000
+          defaultReplication: "001"
+          data:
+            type: persistentVolumeClaim
+            size: 1Gi
+            storageClass: rook-ceph-rbd
+          logs:
+            type: emptyDir
+          affinity: |
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: {{ template "seaweedfs.name" . }}
+                      app.kubernetes.io/instance: {{ .Release.Name }}
+                      app.kubernetes.io/component: master
+                  topologyKey: kubernetes.io/hostname
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - k8s-worker1
+                          - k8s-worker3
+                          - k8s-worker4
+          podSecurityContext:
+            enabled: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containerSecurityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+        volume:
+          enabled: true
+          replicas: 3
+          dataDirs:
+            - name: data1
+              type: persistentVolumeClaim
+              storageClass: rook-ceph-rbd
+              size: 100Gi
+              maxVolumes: 0
+          logs:
+            type: emptyDir
+          affinity: |
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: {{ template "seaweedfs.name" . }}
+                      app.kubernetes.io/instance: {{ .Release.Name }}
+                      app.kubernetes.io/component: {{ $volumeName }}
+                  topologyKey: kubernetes.io/hostname
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - k8s-worker1
+                          - k8s-worker3
+                          - k8s-worker4
+          podSecurityContext:
+            enabled: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containerSecurityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+
+        filer:
+          enabled: true
+          replicas: 2
+          defaultReplicaPlacement: "001"
+          data:
+            type: persistentVolumeClaim
+            size: 5Gi
+            storageClass: rook-ceph-rbd
+          logs:
+            type: emptyDir
+          extraEnvironmentVars:
+            WEED_MYSQL_ENABLED: "false"
+            WEED_LEVELDB2_ENABLED: "true"
+            WEED_FILER_OPTIONS_RECURSIVE_DELETE: "false"
+            WEED_FILER_BUCKETS_FOLDER: "/buckets"
+          affinity: |
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: {{ template "seaweedfs.name" . }}
+                      app.kubernetes.io/instance: {{ .Release.Name }}
+                      app.kubernetes.io/component: filer
+                  topologyKey: kubernetes.io/hostname
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - k8s-worker1
+                          - k8s-worker3
+                          - k8s-worker4
+          podSecurityContext:
+            enabled: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containerSecurityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+
+        s3:
+          enabled: true
+          replicas: 2
+          port: 8333
+          enableAuth: true
+          existingConfigSecret: seaweedfs-s3-config
+          logs:
+            type: emptyDir
+          service:
+            type: ClusterIP
+          affinity: |
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: {{ template "seaweedfs.name" . }}
+                      app.kubernetes.io/instance: {{ .Release.Name }}
+                      app.kubernetes.io/component: s3
+                  topologyKey: kubernetes.io/hostname
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - k8s-worker1
+                          - k8s-worker3
+                          - k8s-worker4
+          podSecurityContext:
+            enabled: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containerSecurityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          createBuckets:
+            - name: fortis-backups
+              anonymousRead: false
+              replication: "001"
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kigawa-system-seaweedfs
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: false
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
