@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: krapition-web
+  namespace: kigawa-net-krapition
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: krapition.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: krapition-web
+                port:
+                  number: 80
