@@ -31,6 +31,7 @@ spec:
                     klestra
                     kigawa-net-fortis
                     kigawa-net-recl
+                    kigawa-net-agent-relay
                     kigawa-net-keruta-dev
                     kigawa-net-keruta-main
                     kigawa-net-keruta-stg

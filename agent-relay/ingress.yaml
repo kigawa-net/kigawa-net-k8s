@@ -1,0 +1,20 @@
+# Host-only HAProxy Ingress. TLS for *.kigawa.net is terminated by the existing
+# edge wildcard certificate; no DNS wildcard or shared TLS config is changed here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: agent-relay
+  namespace: kigawa-net-agent-relay
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: agent-relay.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: agent-relay
+                port:
+                  number: 80

@@ -55,6 +55,7 @@ spec:
                     onemc-rpgcore-dev
                     onemc-build
                     kigawa-net-admin-panel
+                    kigawa-net-agent-relay
                     platform-lipl-stg
                     platform-lipl-main
                     platform-exkes-stg
