@@ -7,12 +7,10 @@ FROM ubuntu:24.04
 
 ARG MAAS_VERSION=3.7
 
-# クラスタからの archive.ubuntu.com は到達できない(接続タイムアウト)。
-# mirrors.edge.kernel.org は証明書検証に失敗する。到達できる国内ミラー(http)に向け直す。
-RUN sed -i \
-      -e 's|http://archive.ubuntu.com/ubuntu|http://ftp.riken.jp/Linux/ubuntu|g' \
-      -e 's|http://security.ubuntu.com/ubuntu|http://ftp.riken.jp/Linux/ubuntu|g' \
-      /etc/apt/sources.list.d/ubuntu.sources
+# ミラーの向け直しはしない。このイメージは GitHub Actions の ubuntu-latest ランナーで
+# ビルドされ、そこからは ftp.riken.jp に到達できない ( 2026-12-29 タイムアウトで失敗 )。
+# 既定の archive.ubuntu.com が使える。クラスタ内からのビルドが必要になった場合は
+# 到達できるミラーを別途指定すること ( クラスタから archive.ubuntu.com は到達不可の既知事象 )。
 
 # Install systemd and clean up unnecessary units
 RUN apt-get update && \
