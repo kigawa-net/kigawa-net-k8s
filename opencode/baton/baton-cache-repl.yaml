@@ -29,6 +29,8 @@ spec:
     innodb_flush_log_at_trx_commit=2
     wait_timeout=600
     interactive_timeout=600
+    # 2026-12-29: binlog が 4Gi PVC を満杯にして primary が autoFailover したため 3 日で期限切れにする
+    binlog_expire_logs_seconds=259200
   replication:
     enabled: true
     gtidStrictMode: true
@@ -69,8 +71,9 @@ spec:
     minAvailable: 50%
   storage:
     # 2026-12-25: repl-1 が 1.7Gi まで増え KubePersistentVolumeFillingUp が出たため 2Gi → 4Gi。
+    # 2026-12-29: primary の binlog が 4Gi を埋め PVC 満杯 → autoFailover。応急で 10Gi に拡張済み。
     # resizeInUseVolumes: true なので operator が PVC をオンライン拡張する。
-    size: 4Gi
+    size: 10Gi
     storageClassName: rook-ceph-rbd-ssd
     resizeInUseVolumes: true
     waitForVolumeResize: true

@@ -103,3 +103,6 @@ systemctl --user enable --now baton baton-health.timer
 
 注意: `GET_LOCK('baton-leader')` は DB ノードごとのロック。接続は必ず `-primary` へ向ける
 （`-secondary` や、replica 直結では、リーダーが複数になる）。
+
+binlog は `binlog_expire_logs_seconds=259200`（3 日）で自動削除し、ストレージは 10Gi
+（2026-12-29 に 4Gi PVC が binlog で満杯になり primary が autoFailover したため）。
