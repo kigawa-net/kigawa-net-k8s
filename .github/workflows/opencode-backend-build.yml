@@ -16,6 +16,11 @@ on:
 
 jobs:
   build-backend:
+    # manifest 更新の push を OIDC ブローカー ( kinfra の kigawa-net-app-token ) で
+    # mint する短命 GitHub App トークンで行う ( maas-build と同じ形 )。id-token: write が必要。
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/release.yml
     with:
       name: opencode-backend
@@ -25,6 +30,5 @@ jobs:
       dockerFile: opencode/backend/Dockerfile
       # deployment.yaml は複数の Deployment(default と プロジェクト別)を持つ。全部のタグを同時に更新する。
       yamlPath: '(select(.kind == "Deployment") | .spec.template.spec.containers[0].image)'
-    secrets:
-      HARBOR_PASS: ${{ secrets.HARBOR_PASS }}
-      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+      useAppToken: true
+    secrets: inherit
