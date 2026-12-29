@@ -68,7 +68,7 @@ spec:
                   key: user
       containers:
         - name: maas-region
-          image: harbor.kigawa.net/library/maas-region:main-0b9877a4dc50f97098c2439d094350f304f668fb
+          image: harbor.kigawa.net/library/maas-region:main-ecf0bda6c53553dcbf5755be2be45609d01e70ba
           imagePullPolicy: IfNotPresent
           # systemd実行に必要
           securityContext:
