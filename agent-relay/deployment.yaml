@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: relay
-          image: harbor.kigawa.net/private/agent-relay:main-065f571a5bb70f64eb8bd949050d868119249464@sha256:915385c555f2de28f975375eee40d3c67d149a55b654b5355818ba191a5f8c60
+          image: harbor.kigawa.net/private/agent-relay:main-95c23bb704a50da6e325595eac49693620a7a63d@sha256:b1a177371dbe60cc042f23fb5af601a2613ff59afa51ae357d028ec47cd4e7e7
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -55,8 +55,12 @@ spec:
               value: agent-relay
             - name: OAUTH_CHATGPT_CLIENT_ID
               value: agent-relay-chatgpt
+            - name: OAUTH_CIMD_CHATGPT_CLIENT_ID
+              value: https://chatgpt.com/oauth/client.json
             - name: OAUTH_MUSE_CLIENT_ID
               value: agent-relay-muse
+            - name: OAUTH_FORBIDDEN_SCOPES
+              value: recl:audience
             - name: OAUTH_OWNER_SUB
               value: b6274612-f4d8-45a0-8bd2-8b99fd088d02
             - name: OAUTH_RESOURCE_METADATA_URL
