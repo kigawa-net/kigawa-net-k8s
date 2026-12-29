@@ -1,0 +1,94 @@
+# Dot <-> Muse private task relay. Single replica with Recreate and a RWO PVC;
+# SQLite/WAL data is only synthetic handshake data until retention/deletion is decided.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-relay
+  namespace: kigawa-net-agent-relay
+  labels:
+    app: agent-relay
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: agent-relay
+  template:
+    metadata:
+      labels:
+        app: agent-relay
+    spec:
+      serviceAccountName: agent-relay
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: relay
+          image: harbor.kigawa.net/private/agent-relay:main-e9172addb57c348e17d5fe3fccc00f5fdbf280eb@sha256:8bd809ee49be770f37cff632a2a94661f5a511c6b23cc4b505618a3adef35791
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: RELAY_DB
+              value: /data/relay.db
+            - name: RELAY_HOSTS
+              value: agent-relay.kigawa.net,agent-relay.kigawa.net:443,agent-relay.kigawa.net:80,127.0.0.1:*,localhost:*
+            - name: DOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: relay-tokens
+                  key: dot
+            - name: MUSE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: relay-tokens
+                  key: muse
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: relay-data
+        - name: tmp
+          emptyDir: {}
