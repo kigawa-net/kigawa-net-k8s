@@ -49,7 +49,8 @@ data:
     # --output text で 1 行 1 キー（空/None は下の prefix 判定で除外される）
     aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 \
       --bucket "$BUCKET" --prefix "$PREFIX" \
-      --query 'Contents[].Key' --output text > "$raw" 2>/dev/null || true
+      --query 'Contents[].Key' --output text 2>/dev/null \
+      | tr '\t' '\n' > "$raw" || true
 
     while IFS= read -r key; do
       [ -n "$key" ] || continue
