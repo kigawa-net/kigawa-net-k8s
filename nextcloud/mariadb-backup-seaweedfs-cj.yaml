@@ -1,3 +1,13 @@
+# Nextcloud MariaDB バックアップの SeaweedFS 並行運用ジョブ（Issue #980 のフォローアップ）。
+#
+# - 既存の nextcloud-mariadb-backup-cj・PVC は削除・変更しない。
+# - 毎日 05:30 UTC（既存 05:00 UTC の後）に独立して全ユーザー DB をダンプし、
+#   SeaweedFS の bucket nextcloud-backups へアップロード後、GFS 保持を適用する。
+# - Nextcloud の dump は約 16 分かかるため initContainer ではなく通常の複数
+#   container 構成にする（initContainer 中は Pod phase が Pending のままなので、
+#   10 分以上 Pending の Pod を削除する stuck-pod-reaper に強制削除される）。
+#   dump が完了して /backup/ready を作るまで upload が待つ。
+# - 必要な Secret: kigawa-net-nextcloud/seaweedfs-s3 (access-key, secret-key)
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -38,7 +48,7 @@ spec:
               configMap:
                 name: nextcloud-seaweedfs-retention
                 defaultMode: 0555
-          initContainers:
+          containers:
             - name: dump
               image: mariadb:11.4
               env:
@@ -49,18 +59,23 @@ spec:
                       key: mariadb-root-password
                 - name: HOME
                   value: /tmp
-
               command: ["/bin/bash", "-ec"]
               args:
                 - |
                   set -euo pipefail
+                  partial="/backup/.db.sql.gz.partial"
+                  final="/backup/db.sql.gz"
+                  trap 'rm -f "$partial"' EXIT
                   dbs="$(mariadb -h nextcloud-mariadb -u root -N -e 'SHOW DATABASES' | grep -vE '^(information_schema|performance_schema|mysql|sys)$')"
                   test -n "$dbs" || { echo "ERROR: dump する DB が無い" >&2; exit 1; }
                   echo "databases: $(printf '%s\n' "$dbs" | tr '\n' ' ')"
                   mariadb-dump -h nextcloud-mariadb -u root --single-transaction --routines --events \
-                    --databases $dbs | gzip > /backup/db.sql.gz
-                  test -s /backup/db.sql.gz && test "$(stat -c %s /backup/db.sql.gz)" -gt 100000
-                  gzip -t /backup/db.sql.gz
+                    --databases $dbs | gzip > "$partial"
+                  test -s "$partial" && test "$(stat -c %s "$partial")" -gt 100000
+                  gzip -t "$partial"
+                  mv "$partial" "$final"
+                  touch /backup/ready
+                  echo "dump complete"
               volumeMounts:
                 - name: backup
                   mountPath: /backup
@@ -75,7 +90,6 @@ spec:
                 runAsUser: 999
                 capabilities:
                   drop: [ALL]
-          containers:
             - name: upload
               image: amazon/aws-cli:2.31.15
               command: ["/bin/bash", "-c"]
@@ -86,6 +100,11 @@ spec:
                   mkdir -p "$HOME/.aws"
                   export AWS_CONFIG_FILE="$HOME/.aws/config"
                   printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
+                  for i in $(seq 1 3600); do
+                    [ -f /backup/ready ] && break
+                    sleep 2
+                  done
+                  [ -f /backup/ready ] || { echo "dump did not complete in time" >&2; exit 1; }
                   test -s /backup/db.sql.gz || { echo "dump is empty" >&2; exit 1; }
                   ts="$(date -u +%Y%m%d-%H%M%S)"
                   key="db/$(date -u +%Y/%m/%d)/nextcloud-mariadb-${ts}.sql.gz"
