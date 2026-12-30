@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: krapition-bridge
+  namespace: kigawa-net-krapition
+  labels:
+    app: krapition-bridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: krapition-bridge
+  template:
+    metadata:
+      labels:
+        app: krapition-bridge
+    spec:
+      imagePullSecrets:
+        - name: harbor-registry
+      containers:
+        - name: bridge
+          image: harbor.kigawa.net/private/krapition-bridge:main-56d6016ee5132c6f4851b17999000247921f3ea1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: krapition-bridge
+  namespace: kigawa-net-krapition
+spec:
+  selector:
+    app: krapition-bridge
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  type: ClusterIP
