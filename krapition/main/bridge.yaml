@@ -19,7 +19,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: bridge
-          image: harbor.kigawa.net/private/krapition-bridge:main-56d6016ee5132c6f4851b17999000247921f3ea1
+          image: harbor.kigawa.net/private/krapition-bridge:main-56d6016ee5132c6f4851b17999000247921f3ea1-r2
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
