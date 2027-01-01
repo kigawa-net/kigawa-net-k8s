@@ -6,6 +6,8 @@ metadata:
   labels:
     app: qwen4
 spec:
+  # OpenCode(PC と opencode-backend)がこの IP を直接指す。PC はクラスタ DNS を引けないため固定する。
+  clusterIP: 10.109.238.144
   selector:
     app: qwen4
   ports:
