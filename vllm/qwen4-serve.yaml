@@ -89,8 +89,10 @@ spec:
             # 2 枚目は PCIe 3.0 x4 なので、カード間の転送が少ない layer 分割にする。
             - --split-mode
             - layer
+            # 出力層と MTP の領域は 2 枚目に載るため、層は 1 枚目へ寄せる("1,1" は MTP の確保で OOM)。
+            # 実測(2027-01-01): 11.8 / 10.7 GiB 使用、92k tokens × 2 件同時を処理できる。
             - --tensor-split
-            - "1,1"
+            - "23,18"
             - --jinja
             - --spec-type
             - draft-mtp
