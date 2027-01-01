@@ -17,15 +17,6 @@ spec:
       labels:
         app: nexyra
     spec:
-      runtimeClassName: nvidia
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values: ["k8s-worker5"]
       imagePullSecrets:
         - name: harbor-registry
       initContainers:
@@ -54,9 +45,6 @@ spec:
         - name: nexyra
           image: harbor.kigawa.net/private/nexyra:main-96f77da
           imagePullPolicy: IfNotPresent
-          env:
-            - name: NVIDIA_DRIVER_CAPABILITIES
-              value: "all"
           args:
             - serve
             - --model
@@ -66,7 +54,8 @@ spec:
             - --max-tokens
             - "32"
             - --backend
-            - vulkan
+            # 約 630 万パラメータで CPU でも同じ出力・十分な速度。GPU は qwen4 に譲る。
+            - cpu
           ports:
             - containerPort: 8080
               name: http
@@ -88,11 +77,9 @@ spec:
             requests:
               cpu: 50m
               memory: 128Mi
-              nvidia.com/gpu: "1"
             limits:
               cpu: "1"
               memory: 512Mi
-              nvidia.com/gpu: "1"
           volumeMounts:
             - name: models
               mountPath: /models/nexyra
