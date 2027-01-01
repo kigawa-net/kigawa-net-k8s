@@ -18,6 +18,12 @@ spec:
         app: qwen4
     spec:
       runtimeClassName: nvidia
+      # worker5 は k8s-system#271 で cordon を宣言している。GPU 2 枚はこのノードにしか無いため、
+      # この Deployment だけ cordon を許容する(他の pod は従来どおり載らない)。
+      tolerations:
+        - key: node.kubernetes.io/unschedulable
+          operator: Exists
+          effect: NoSchedule
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -36,25 +42,29 @@ spec:
           args:
             - |
               set -eu
-              mkdir -p /models/qwen4
-              base=https://huggingface.co/Jakevin/Qwen4-35B-A3B-12GB-IQ2XXS-192E-GGUF/resolve/main
+              # 3bit 版(expert 256 個のまま)。旧 2bit 版は切り戻し用に /models/qwen4 直下へ残す。
+              d=/models/qwen4/gsq-rco
+              n=Qwen4-35B-A3B-GSQ-RCO-Q3_K
+              mkdir -p "$d"
+              base=https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main
               fetch() {
-                file="$1"; want="$2"; i=0
+                src="$1"; file="$2"; want="$3"; i=0
                 while [ "$i" -lt 10 ]; do
-                  if [ -f "/models/qwen4/$file" ] && [ "$(stat -c%s "/models/qwen4/$file")" = "$want" ]; then
+                  if [ -f "$d/$file" ] && [ "$(stat -c%s "$d/$file")" = "$want" ]; then
                     echo "ok: $file"
                     return 0
                   fi
                   i=$((i + 1))
                   echo "fetch $file (try $i)"
-                  curl -fsSL --retry 5 --retry-all-errors -C - "$base/$file?download=true" -o "/models/qwen4/$file"
+                  curl -fsSL --retry 5 --retry-all-errors -C - "$base/$src?download=true" -o "$d/$file" || true
                 done
                 echo "FAILED: $file"
                 return 1
               }
-              fetch Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00001-of-00002.gguf 8152087712
-              fetch Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00002-of-00002.gguf 2880064704
-              ls -l /models/qwen4
+              fetch "$n-00001-of-00002.gguf" "$n-00001-of-00002.gguf" 16614736160
+              # n-gram 表は全ビルド共通で、分割ファイルの 2 個目として読まれる。
+              fetch ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf "$n-00002-of-00002.gguf" 21760487616
+              ls -l "$d"
           volumeMounts:
             - name: models
               mountPath: /models/qwen4
@@ -64,19 +74,28 @@ spec:
           command: ["/app/llama-server"]
           args:
             - --model
-            - /models/qwen4/Qwen4-35B-A3B-12GB-IQ2XXS-192E-Multi-00001-of-00002.gguf
+            - /models/qwen4/gsq-rco/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf
+            - --alias
+            - production-llm
             - --port
             - "8000"
-            # vorelis の要約プロンプト(16.4K tokens)が slot 16384 に収まらなかった
-            # (parallel 2 で slot=ctx/2)。40960 で slot 20480 に拡張。
-            # VRAM は 12GB のうち ~3.1GB 空き。KV 増分で OOM する場合は revert。
+            # 1 slot = ctx / parallel = 102400 tokens(OpenCode の要件 100k)を 2 件同時。
             - --ctx-size
-            - "40960"
-            - --n-gpu-layers
-            - "99"
-            - --jinja
+            - "204800"
             - --parallel
             - "2"
+            - --n-gpu-layers
+            - "99"
+            # 2 枚目は PCIe 3.0 x4 なので、カード間の転送が少ない layer 分割にする。
+            - --split-mode
+            - layer
+            - --tensor-split
+            - "1,1"
+            - --jinja
+            - --spec-type
+            - draft-mtp
+            - --spec-draft-n-max
+            - "3"
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "compute,utility"
@@ -88,15 +107,15 @@ spec:
               cpu: "2"
               # worker5 の割当可能メモリが約 1.6Gi しか残っておらず、4Gi request では
               # 恒久的に Pending になる(2026-12-14 時点で 14 時間以上)。
-              # モデル(11GB)は --n-gpu-layers 99 で VRAM に載るため、ホスト RAM の
+              # モデル(16GB)は --n-gpu-layers 99 で VRAM に載るため、ホスト RAM の
               # 実使用は小さい。request を 1Gi まで下げ、limit 12Gi は維持して
               # スパイク時は Burstable で吸収する(opencode-backend と同じ方針)。
               memory: 1Gi
-              nvidia.com/gpu: "1"
+              nvidia.com/gpu: "2"
             limits:
               cpu: "4"
               memory: 12Gi
-              nvidia.com/gpu: "1"
+              nvidia.com/gpu: "2"
           volumeMounts:
             - name: models
               mountPath: /models/qwen4
