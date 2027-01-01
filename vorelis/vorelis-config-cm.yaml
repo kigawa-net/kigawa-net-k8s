@@ -58,3 +58,6 @@ data:
   # litellm の上流 (llama.cpp) は全スロットが埋まると FIFO で待たせる。
   # 混雑時に 600 秒で打ち切ると、再試行で同じ生成をやり直して待ちを伸ばすため 30 分まで待つ。
   VORELIS_LLM_TIMEOUT_SECONDS: "1800"
+  # 文字起こし本文の上限(超えると中間を省く)。時刻付きセグメントとチャットに各 1/4 が加わるため、
+  # 最大は 1.5 倍の 135,000 字。production-llm の 1 slot 102,400 tokens に収まる値にする。
+  VORELIS_LLM_MAX_INPUT_CHARS: "90000"
