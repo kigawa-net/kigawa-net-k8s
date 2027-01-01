@@ -112,8 +112,10 @@ spec:
               value: "true"
             - name: OPS
               value: kigawa01
+            - name: SERVER_NAME
+              value: "hakoniwa pyrite"
             - name: MOTD
-              value: "kigawa create industrial"
+              value: "hakoniwa pyrite"
             - name: DIFFICULTY
               value: normal
             - name: VIEW_DISTANCE

@@ -3,7 +3,7 @@ kind: Service
 metadata:
   name: mc-forge
   annotations:
-    "mc-router.itzg.me/externalServerName": "forge.kigawa.net"
+    "mc-router.itzg.me/externalServerName": "hakoniwa-pyrite.kigawa.net"
     "mc-router.itzg.me/autoScaleUp": "false"
     "mc-router.itzg.me/autoScaleDown": "false"
 spec:

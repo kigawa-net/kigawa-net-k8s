@@ -1,4 +1,6 @@
-# mc-forge（Create中心・工業＋経済）
+# hakoniwa pyrite（mc-forge、Create中心・工業＋経済）
+
+サーバー名: **hakoniwa pyrite**（MOTD / SERVER_NAME）
 
 Minecraft 1.20.1 / Forge 47.4.32 / Java 17。Create本体＋Createアドオン群
 （Crafts & Additions、Steam 'n' Rails、Big Cannons、Enchantment Industry、Connected、
@@ -8,7 +10,7 @@ AE2・Pretty Pipes・Lightman's Currency・Open Parties and Claims を加えた�
 mod一覧とバージョンは `configmap.yml` の `mods.txt`（公式配布URLでバージョン固定）。
 クライアント側も同版のmodが必要（OPAC・sparkは任意、Xaero地図は任意）。
 
-接続先: `forge.kigawa.net:25565`（mc-router のホスト名振り分け。
+接続先: `hakoniwa-pyrite.kigawa.net:25565`（mc-router のホスト名振り分け。
 外部到達には DNS の DNS-only A レコード → IONOS ゲートウェイ転送が必要）
 
 ## マージ前に必要な手作業
@@ -23,7 +25,7 @@ mod一覧とバージョンは `configmap.yml` の `mods.txt`（公式配布URL�
    namespaceはArgo CDが作るため、Application同期後に作成するか、
    先にnamespaceを作っておく。Bitwardenへの控えも推奨。
 
-2. DNS: `forge.kigawa.net` を Cloudflare のワイルドカード（プロキシ）ではなく
+2. DNS: `hakoniwa-pyrite.kigawa.net` を Cloudflare のワイルドカード（プロキシ）ではなく
    DNS-only で IONOS ゲートウェイ（ftb.kigawa.net と同じ 74.208.55.86）へ向ける。
 
 ## 経済・claim設定
