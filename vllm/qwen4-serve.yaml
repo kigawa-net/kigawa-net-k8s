@@ -103,6 +103,15 @@ spec:
             # 読み込み自体は約 15% 遅くなる。
             - --batch-size
             - "512"
+            # KV を 8bit にし、途中保存を 8 個までにする。生成速度は同じまま VRAM が約 1.5 GB 空き、
+            # 会話キャッシュ(--cache-ram 8 GiB)に入る会話も増える。f16 では 1 枚目の空きが
+            # 約 0.5 GB しかなく、CUDA out of memory で落ちた(2027-01-02)。
+            - --cache-type-k
+            - q8_0
+            - --cache-type-v
+            - q8_0
+            - --ctx-checkpoints
+            - "8"
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "compute,utility"
