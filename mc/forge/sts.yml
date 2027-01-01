@@ -1,0 +1,150 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mc-forge
+spec:
+  replicas: 1
+  serviceName: mc-forge
+  selector:
+    matchLabels:
+      app: mc-forge
+  template:
+    metadata:
+      labels:
+        app: mc-forge
+    spec:
+      terminationGracePeriodSeconds: 300
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: ["mc-server"]
+                topologyKey: kubernetes.io/hostname
+      initContainers:
+        # 経済・claim設定を生成済みconfigへ冪等に反映する。
+        # 初回起動時はconfig未生成のため素通りし、2回目以降に効く。
+        # 初回はホワイトリスト未登録のため一般プレイヤーは入れない。
+        - name: patch-config
+          image: itzg/minecraft-server:java17@sha256:e4abf7711a7510337226d150f0c00d9215adf891a3d86c0c6b411fa1b02cd9f8
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -u
+              # Lightman's Currency: コイン鋳造・溶解・Coin Mint作成を無効化（運営発行のみ）
+              f=/data/config/lightmanscurrency-common.txt
+              if [ -f "$f" ]; then
+                sed -i -E 's/(canMint[^A-Za-z]*)(true)/\1false/; s/(canMelt[^A-Za-z]*)(true)/\1false/; s/(canCraftCoinMint[^A-Za-z]*)(true)/\1false/' "$f"
+                grep -E "canMint|canMelt|canCraftCoinMint" "$f" || true
+              fi
+              # FTB Chunks: claim 100 / force-load 10（計画の推奨値）
+              for f in /data/config/ftbchunks-world.snbt /data/world/serverconfig/ftbchunks-world.snbt; do
+                if [ -f "$f" ]; then
+                  sed -i -E 's/(max_claimed_chunks:[[:space:]]*)[0-9]+/\1100/; s/(max_force_loaded_chunks:[[:space:]]*)[0-9]+/\110/' "$f"
+                  grep -E "max_claimed_chunks|max_force_loaded_chunks" "$f" || true
+                fi
+              done
+              chown -R 1000:1000 /data/config /data/world 2>/dev/null || true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: mc-forge
+          image: itzg/minecraft-server:java17@sha256:e4abf7711a7510337226d150f0c00d9215adf891a3d86c0c6b411fa1b02cd9f8
+          ports:
+            - containerPort: 25565
+              name: mc
+            - containerPort: 25575
+              name: rcon
+          resources:
+            requests:
+              cpu: "2"
+              memory: 8Gi
+            limits:
+              cpu: "4"
+              memory: 12Gi
+          startupProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 30
+            failureThreshold: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: mods
+              mountPath: /extras/mods.txt
+              subPath: mods.txt
+              readOnly: true
+          env:
+            - name: EULA
+              value: "true"
+            - name: TYPE
+              value: FORGE
+            - name: VERSION
+              value: "1.20.1"
+            - name: FORGE_VERSION
+              value: "47.4.32"
+            - name: MEMORY
+              value: 6G
+            - name: MODS_FILE
+              value: /extras/mods.txt
+            - name: REMOVE_OLD_MODS
+              value: "true"
+            - name: ONLINE_MODE
+              value: "true"
+            - name: ENABLE_WHITELIST
+              value: "true"
+            - name: ENFORCE_WHITELIST
+              value: "true"
+            - name: OPS
+              value: kigawa01
+            - name: MOTD
+              value: "kigawa forge industrial"
+            - name: DIFFICULTY
+              value: normal
+            - name: VIEW_DISTANCE
+              value: "8"
+            - name: SIMULATION_DISTANCE
+              value: "6"
+            - name: SPAWN_PROTECTION
+              value: "0"
+            - name: MAX_TICK_TIME
+              value: "120000"
+            - name: ENABLE_RCON
+              value: "true"
+            - name: RCON_PORT
+              value: "25575"
+            # Secret mc-forge-rcon（key: password）はGit管理外で作成する。README参照
+            - name: RCON_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mc-forge-rcon
+                  key: password
+      volumes:
+        - name: mods
+          configMap:
+            name: mc-forge-mods
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: rook-ceph-rbd
+        resources:
+          requests:
+            storage: 50Gi
