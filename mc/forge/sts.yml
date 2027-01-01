@@ -41,11 +41,11 @@ spec:
                 sed -i -E 's/(canMint[^A-Za-z]*)(true)/\1false/; s/(canMelt[^A-Za-z]*)(true)/\1false/; s/(canCraftCoinMint[^A-Za-z]*)(true)/\1false/' "$f"
                 grep -E "canMint|canMelt|canCraftCoinMint" "$f" || true
               fi
-              # FTB Chunks: claim 100 / force-load 10（計画の推奨値）
-              for f in /data/config/ftbchunks-world.snbt /data/world/serverconfig/ftbchunks-world.snbt; do
+              # Open Parties and Claims: claim 100 / force-load 10
+              for f in /data/world/serverconfig/openpartiesandclaims-server.toml /data/config/openpartiesandclaims-server.toml; do
                 if [ -f "$f" ]; then
-                  sed -i -E 's/(max_claimed_chunks:[[:space:]]*)[0-9]+/\1100/; s/(max_force_loaded_chunks:[[:space:]]*)[0-9]+/\110/' "$f"
-                  grep -E "max_claimed_chunks|max_force_loaded_chunks" "$f" || true
+                  sed -i -E 's/(maxPlayerClaims[[:space:]]*=[[:space:]]*)[0-9]+/\1100/; s/(maxPlayerClaimForceloads[[:space:]]*=[[:space:]]*)[0-9]+/\110/' "$f"
+                  grep -E "maxPlayerClaims|maxPlayerClaimForceloads" "$f" || true
                 fi
               done
               chown -R 1000:1000 /data/config /data/world 2>/dev/null || true
@@ -113,7 +113,7 @@ spec:
             - name: OPS
               value: kigawa01
             - name: MOTD
-              value: "kigawa forge industrial"
+              value: "kigawa create industrial"
             - name: DIFFICULTY
               value: normal
             - name: VIEW_DISTANCE
