@@ -70,7 +70,7 @@ spec:
               mountPath: /models/qwen4
       containers:
         - name: qwen4
-          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12973
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13880
           command: ["/app/llama-server"]
           args:
             - --model
@@ -97,7 +97,12 @@ spec:
             - --spec-type
             - draft-mtp
             - --spec-draft-n-max
-            - "3"
+            - "2"
+            # 長文の読み込みを 512 tokens ごとに区切り、もう片方の slot の生成を止めない
+            # (既定 2048 では読み込み中に約 4 t/s まで落ちた。ggml-org/llama.cpp#34922)。
+            # 読み込み自体は約 15% 遅くなる。
+            - --batch-size
+            - "512"
           env:
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "compute,utility"
@@ -125,8 +130,9 @@ spec:
             httpGet:
               path: /health
               port: 8000
-            failureThreshold: 60
-            periodSeconds: 30
+            # 起動は 50 秒ほど。30 秒間隔だと、起動後も最大 30 秒つながらない。
+            failureThreshold: 200
+            periodSeconds: 3
           livenessProbe:
             httpGet:
               path: /health
