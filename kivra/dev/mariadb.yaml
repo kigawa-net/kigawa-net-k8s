@@ -56,7 +56,10 @@ spec:
   passwordSecretKeyRef:
     name: kivra-db
     key: pass
-  maxUserConnections: 20
+  # アプリの Hikari プールは 1 Pod あたり最大 10 接続(minimumIdle も 10)。RollingUpdate 中は旧 Pod と新 Pod が
+  # 同時に生きるため 20 では上限にちょうど達し、新 Pod が 1226 max_user_connections で CrashLoopBackOff に
+  # なった(2027-01-01 の dev デプロイ)。2 Pod + バックアップ等の余裕を見て 60 にする。
+  maxUserConnections: 60
 ---
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: Grant
