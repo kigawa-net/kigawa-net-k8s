@@ -19,7 +19,7 @@ spec:
         - name: harbor-registry
       containers:
         - name: web
-          image: harbor.kigawa.net/private/krapition-web:main-56d6016ee5132c6f4851b17999000247921f3ea1
+          image: harbor.kigawa.net/private/krapition-web:main-2703abeeca8089f46a57c7f720520cec83f3f35a
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
