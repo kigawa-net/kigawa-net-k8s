@@ -77,6 +77,19 @@ spec:
             # admin-panel クライアントの admin ロール(resource_access.admin-panel.roles)のみ
             - name: KIVRA_OIDC_REQUIRED_ROLE
               value: "admin-panel:admin"
+            # User Activity の担当割り当て候補を Keycloak から検索する(V87、特権モード + ASSIGNEE_MANAGE のみ)。
+            # service-account client kivra-user-search(k8s-system の keycloak-kivra-user-search-client-v1 Job が作成し、
+            # realm-management:view-users と default client scope kc-admin-api を付与)。secret も同じ Job が
+            # Secret kivra-keycloak-user-search に書き出す。base URL / realm は KIVRA_OIDC_ISSUER(https://user.kigawa.net/realms/kigawa-net)
+            # から解決する(in-cluster の Service URL は TLS 証明書が user.kigawa.net 用で一致せず、26.8.2+ の audience も合わない)。
+            # 止める: この 2 つの env を外して再デプロイする(検索 API だけ 503)。
+            - name: KIVRA_KEYCLOAK_ADMIN_CLIENT_ID
+              value: "kivra-user-search"
+            - name: KIVRA_KEYCLOAK_ADMIN_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: kivra-keycloak-user-search
+                  key: client-secret
             - name: KIVRA_FUSHA_ENV
               value: "dev"
             # 自己開発(KIVRA_SELFDEV_ENABLED は未設定=無効)が GitHub App(kivra-gh)として認証するための設定。
