@@ -1,0 +1,34 @@
+# 公開ランディングページ (LP) 用の経路。
+# `/` (完全一致) と `/lp/` (前方一致) だけを、oauth2-proxy を通さず kivra に直接渡す。
+# LP は静的 HTML/CSS/SVG だけで、秘密も API 呼び出しも無い (kivra-app の LandingRoutes.kt、docs/design/29-landing-page.md)。
+# それ以外のパス (アプリの /ui/compose、/api/*、/oauth2/* など) は従来どおり kivra-ingress
+# (oauth2-proxy 経由、admin-panel:admin のみ) のまま。アプリの認証・権限・API の JWT 検証は変えない。
+# kivra-mcp-ingress / kivra-agent-ingress と同じ作法 (同じホスト、HAProxy、kivra-svc へ直接)。
+# パスの優先順位: 同じホストの kivra-ingress (path: /、Prefix) より、`/` の Exact と `/lp/` の Prefix が
+# 優先される想定 (argocd-mcp/ingress.yml で Exact と Prefix / を併用している実績と同じ)。
+# デプロイ後は dev で確かめる: `/` が 200 (LP) で oauth2-proxy の 302 にならないこと、
+# `/ui/compose` が従来どおり 302 (ログイン) になること。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kivra-lp-ingress
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: kivra-dev.kigawa.net
+      http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: kivra-svc
+                port:
+                  number: 8080
+          - path: /lp/
+            pathType: Prefix
+            backend:
+              service:
+                name: kivra-svc
+                port:
+                  number: 8080
