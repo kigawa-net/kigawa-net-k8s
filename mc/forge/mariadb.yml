@@ -1,0 +1,71 @@
+# hakoniwa pyrite 専用 MariaDB（正本）。設計 docs/design.md §6.1。
+# 認証情報 Secret `mc-forge-mariadb`（key: root-password / app-password）は Git 管理外で事前作成する。
+# 既存 mc-server 等の DB とは共有しない。
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb-hakoniwa
+spec:
+  rootPasswordSecretKeyRef:
+    name: mc-forge-mariadb
+    key: root-password
+  image: mariadb:10.11
+  port: 3306
+  updateStrategy:
+    autoUpdateDataPlane: true
+  myCnf: |
+    [mariadb]
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_unicode_ci
+    max_connections=64
+  startupProbe:
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    failureThreshold: 60
+  storage:
+    size: 5Gi
+    storageClassName: rook-ceph-rbd
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "1"
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: hakoniwa-pyrite
+spec:
+  mariaDbRef:
+    name: mariadb-hakoniwa
+  name: hakoniwa_pyrite
+  characterSet: utf8mb4
+  collate: utf8mb4_unicode_ci
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: hakoniwa
+spec:
+  mariaDbRef:
+    name: mariadb-hakoniwa
+  passwordSecretKeyRef:
+    name: mc-forge-mariadb
+    key: app-password
+  maxUserConnections: 32
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: hakoniwa
+spec:
+  mariaDbRef:
+    name: mariadb-hakoniwa
+  privileges:
+    - "ALL PRIVILEGES"
+  database: hakoniwa_pyrite
+  table: "*"
+  username: hakoniwa
+  grantOption: false

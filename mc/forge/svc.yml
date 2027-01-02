@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mc-forge
+  annotations:
+    # 2 ホスト名とも同じサーバーへ（設計 §1.5 / §7 #18）。DNS 変更は Phase 7（この PR では行わない）
+    "mc-router.itzg.me/externalServerName": "hakoniwa-pyrite.kigawa.net,hakoniwa.kigawa.net"
+    # 常時稼働（mc-router のコールドスタート対象にしない）
+    "mc-router.itzg.me/autoScaleUp": "false"
+    "mc-router.itzg.me/autoScaleDown": "false"
+spec:
+  selector:
+    app: mc-forge
+  ports:
+    - protocol: TCP
+      port: 25565
+      targetPort: 25565
+      name: mc
+  type: ClusterIP

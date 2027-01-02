@@ -1,0 +1,164 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mc-forge
+spec:
+  replicas: 1
+  serviceName: mc-forge
+  selector:
+    matchLabels:
+      app: mc-forge
+  template:
+    metadata:
+      labels:
+        app: mc-forge
+    spec:
+      terminationGracePeriodSeconds: 300
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: ["mc-server"]
+                topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Lightman's Currency: コイン鋳造・溶解・Coin Mint 作成を無効化（運営発行のみ。設計 §7 #15）。
+        # 初回起動時は config 未生成のため素通りし、2 回目以降に効く。
+        # 初回はホワイトリスト未登録のため一般プレイヤーは入れない。
+        # OPAC は外した（設計 §7 #7）ので OPAC 用のパッチは行わない。
+        - name: patch-config
+          image: itzg/minecraft-server:java17@sha256:e4abf7711a7510337226d150f0c00d9215adf891a3d86c0c6b411fa1b02cd9f8
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -u
+              f=/data/config/lightmanscurrency-common.txt
+              if [ -f "$f" ]; then
+                sed -i -E 's/(canMint[^A-Za-z]*)(true)/\1false/; s/(canMelt[^A-Za-z]*)(true)/\1false/; s/(canCraftCoinMint[^A-Za-z]*)(true)/\1false/' "$f"
+                grep -E "canMint|canMelt|canCraftCoinMint" "$f" || true
+              fi
+              chown -R 1000:1000 /data/config /data/world 2>/dev/null || true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: mc-forge
+          image: itzg/minecraft-server:java17@sha256:e4abf7711a7510337226d150f0c00d9215adf891a3d86c0c6b411fa1b02cd9f8
+          ports:
+            - containerPort: 25565
+              name: mc
+            - containerPort: 25575
+              name: rcon
+          resources:
+            requests:
+              cpu: "2"
+              memory: 8Gi
+            limits:
+              cpu: "4"
+              memory: 12Gi
+          startupProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 30
+            failureThreshold: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: mods
+              mountPath: /extras/mods.txt
+              subPath: mods.txt
+              readOnly: true
+          env:
+            - name: EULA
+              value: "true"
+            - name: TYPE
+              value: FORGE
+            - name: VERSION
+              value: "1.20.1"
+            - name: FORGE_VERSION
+              value: "47.4.32"
+            - name: MEMORY
+              value: 6G
+            - name: MODS_FILE
+              value: /extras/mods.txt
+            - name: REMOVE_OLD_MODS
+              value: "true"
+            - name: ONLINE_MODE
+              value: "true"
+            - name: ENABLE_WHITELIST
+              value: "true"
+            - name: ENFORCE_WHITELIST
+              value: "true"
+            - name: OPS
+              value: kigawa01
+            - name: SERVER_NAME
+              value: "hakoniwa pyrite"
+            - name: MOTD
+              value: "hakoniwa pyrite"
+            - name: DIFFICULTY
+              value: normal
+            - name: VIEW_DISTANCE
+              value: "8"
+            - name: SIMULATION_DISTANCE
+              value: "6"
+            - name: SPAWN_PROTECTION
+              value: "0"
+            - name: MAX_TICK_TIME
+              value: "120000"
+            - name: ENABLE_RCON
+              value: "true"
+            - name: RCON_PORT
+              value: "25575"
+            # ---- オリジナル mod の接続情報（値は Secret 参照のみ。平文を Git に置かない） ----
+            - name: HAKO_DB_URL
+              value: "jdbc:mariadb://mariadb-hakoniwa:3306/hakoniwa_pyrite"
+            - name: HAKO_DB_USER
+              value: "hakoniwa"
+            - name: HAKO_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mc-forge-mariadb
+                  key: app-password
+            - name: HAKO_VALKEY_HOST
+              value: "mc-forge-valkey"
+            - name: HAKO_VALKEY_PORT
+              value: "6379"
+            - name: HAKO_VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mc-forge-valkey
+                  key: password
+            # Secret mc-forge-rcon（key: password）は Git 管理外で作成する。README 参照
+            - name: RCON_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mc-forge-rcon
+                  key: password
+      volumes:
+        - name: mods
+          configMap:
+            name: mc-forge-mods
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: rook-ceph-rbd
+        resources:
+          requests:
+            storage: 50Gi

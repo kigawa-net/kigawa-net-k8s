@@ -1,0 +1,104 @@
+# hakoniwa pyrite 専用 Valkey（キャッシュ、単一ノード）。設計 docs/design.md §6.1 / §7 #48。
+# メモリ上限 512MB、書き込みバッファは noeviction 相当、AOF everysec。
+# パスワード Secret `mc-forge-valkey`（key: password）は Git 管理外で事前作成する。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mc-forge-valkey-config
+data:
+  valkey.conf: |
+    bind 0.0.0.0
+    protected-mode yes
+    port 6379
+    appendonly yes
+    appendfsync everysec
+    maxmemory 512mb
+    maxmemory-policy noeviction
+    dir /data
+    save ""
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mc-forge-valkey
+spec:
+  selector:
+    app: mc-forge-valkey
+  ports:
+    - protocol: TCP
+      port: 6379
+      targetPort: 6379
+      name: valkey
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mc-forge-valkey
+spec:
+  replicas: 1
+  serviceName: mc-forge-valkey
+  selector:
+    matchLabels:
+      app: mc-forge-valkey
+  template:
+    metadata:
+      labels:
+        app: mc-forge-valkey
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.0
+          command: ["/bin/sh", "-c"]
+          # パスワードはコマンドラインではなく環境変数から渡す（ConfigMap に平文を置かない）
+          args:
+            - exec valkey-server /config/valkey.conf --requirepass "$VALKEY_PASSWORD"
+          ports:
+            - containerPort: 6379
+              name: valkey
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mc-forge-valkey
+                  key: password
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "500m"
+              memory: 768Mi
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - valkey-cli --no-auth-warning -a "$VALKEY_PASSWORD" ping | grep -q PONG
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            periodSeconds: 30
+            failureThreshold: 5
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: config
+          configMap:
+            name: mc-forge-valkey-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: rook-ceph-rbd
+        resources:
+          requests:
+            storage: 1Gi
