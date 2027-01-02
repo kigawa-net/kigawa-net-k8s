@@ -46,7 +46,7 @@ spec:
       containers:
         - name: baton
           # CI(.github/workflows/image.yml) が main-<sha> に更新する。初回は latest。
-          image: harbor.kigawa.net/private/baton:main-644d9af86163928e72a9d7a4282c1d75ae6eaf7f
+          image: harbor.kigawa.net/private/baton:main-e13f88bbb630a94956993818beafe2adcac41121
           imagePullPolicy: Always
           args:
             # 共有設定の host は pod で bind できないので上書きする。
